@@ -1,0 +1,21 @@
+@baseUrl = https://localhost:7206
+@firebaseIdToken = <Firebase ID token from the Google popup>
+
+### Register with Google as a Doctor, or sign in if this verified email already exists
+POST {{baseUrl}}/api/auth/google/register
+Content-Type: application/json
+
+{
+  "idToken": "{{firebaseIdToken}}",
+  "fullName": "New Doctor",
+  "role": "Doctor",
+  "specialization": "Cardiology"
+}
+
+### Sign in with Google to an existing account
+POST {{baseUrl}}/api/auth/google
+Content-Type: application/json
+
+{
+  "idToken": "{{firebaseIdToken}}"
+}

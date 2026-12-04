@@ -3,6 +3,7 @@ import {
   readAccountSummary,
   readSignInResult,
   type AccountSummary,
+  type GoogleRegistrationInput,
   type LoginInput,
   type RegisterInput,
   type ResetPasswordInput,
@@ -90,6 +91,21 @@ export async function signInWithGoogle(idToken: string): Promise<SignInResult> {
   const data = await apiRequest<unknown>(`${BASE_PATH}/google`, {
     method: 'POST',
     body: {idToken}
+  });
+
+  return readSignInResult(data);
+}
+
+export async function registerWithGoogle(input: GoogleRegistrationInput): Promise<SignInResult> {
+  const specialization = input.specialization?.trim() ?? '';
+  const data = await apiRequest<unknown>(`${BASE_PATH}/google/register`, {
+    method: 'POST',
+    body: {
+      idToken: input.idToken,
+      fullName: input.fullName.trim(),
+      role: input.role,
+      specialization: input.role === 'Doctor' && specialization !== '' ? specialization : null
+    }
   });
 
   return readSignInResult(data);

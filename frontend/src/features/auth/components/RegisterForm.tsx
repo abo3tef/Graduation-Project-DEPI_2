@@ -154,19 +154,6 @@ export function RegisterForm() {
     >
       {formError ? <FormAlert>{formError}</FormAlert> : null}
 
-      <div className="mb-4">
-        <GoogleSignInButton onError={setFormError} />
-      </div>
-
-      <div className="relative my-4 flex items-center justify-center">
-        <div className="absolute inset-0 flex items-center">
-          <div className="w-full border-t border-border" />
-        </div>
-        <span className="relative bg-surface px-2 text-xs uppercase tracking-wider text-muted">
-          {common('or')}
-        </span>
-      </div>
-
       <form onSubmit={onSubmit} noValidate className="grid gap-4">
         <AuthField
           label={common('fullName')}
@@ -175,33 +162,6 @@ export function RegisterForm() {
           value={values.fullName}
           onChange={(value) => update('fullName', value)}
           error={errors.fullName ? common(errors.fullName) : undefined}
-        />
-        <AuthField
-          label={common('email')}
-          name="email"
-          type="email"
-          inputMode="email"
-          autoComplete="email"
-          value={values.email}
-          onChange={(value) => update('email', value)}
-          error={errors.email ? common(errors.email) : undefined}
-        />
-        <PasswordField
-          label={common('password')}
-          name="password"
-          autoComplete="new-password"
-          value={values.password}
-          onChange={(value) => update('password', value)}
-          error={errors.password ? common(errors.password) : undefined}
-          hint={common('passwordPolicy')}
-        />
-        <PasswordField
-          label={common('confirmPassword')}
-          name="confirmPassword"
-          autoComplete="new-password"
-          value={values.confirmPassword}
-          onChange={(value) => update('confirmPassword', value)}
-          error={errors.confirmPassword ? common(errors.confirmPassword) : undefined}
         />
 
         <fieldset>
@@ -229,18 +189,6 @@ export function RegisterForm() {
           {errors.role ? <p className={fieldErrorClassName}>{common(errors.role)}</p> : null}
           <p className={hintClassName}>{t('register.roleHint')}</p>
         </fieldset>
-
-        <AuthField
-          label={common('phone')}
-          name="phone"
-          type="tel"
-          inputMode="tel"
-          autoComplete="tel"
-          required={false}
-          value={values.phone}
-          onChange={(value) => update('phone', value)}
-          error={errors.phone ? common(errors.phone) : undefined}
-        />
 
         {values.role === 'Doctor' ? (
           <div>
@@ -275,6 +223,64 @@ export function RegisterForm() {
         ) : (
           <input type="hidden" name="specialization" value="" />
         )}
+
+        <div className="grid gap-2">
+          <div className="relative my-2 flex items-center justify-center">
+            <div className="absolute inset-0 flex items-center">
+              <div className="w-full border-t border-border" />
+            </div>
+            <span className="relative bg-surface px-2 text-xs uppercase tracking-wider text-muted">
+              {common('or')}
+            </span>
+          </div>
+          <GoogleSignInButton
+            mode="register"
+            fullName={values.fullName}
+            role={values.role === 'Secretary' ? 'Secretary' : 'Doctor'}
+            specialization={values.specialization}
+            onError={setFormError}
+          />
+          <p className={hintClassName}>{t('register.googleHint')}</p>
+        </div>
+
+        <AuthField
+          label={common('email')}
+          name="email"
+          type="email"
+          inputMode="email"
+          autoComplete="email"
+          value={values.email}
+          onChange={(value) => update('email', value)}
+          error={errors.email ? common(errors.email) : undefined}
+        />
+        <PasswordField
+          label={common('password')}
+          name="password"
+          autoComplete="new-password"
+          value={values.password}
+          onChange={(value) => update('password', value)}
+          error={errors.password ? common(errors.password) : undefined}
+          hint={common('passwordPolicy')}
+        />
+        <PasswordField
+          label={common('confirmPassword')}
+          name="confirmPassword"
+          autoComplete="new-password"
+          value={values.confirmPassword}
+          onChange={(value) => update('confirmPassword', value)}
+          error={errors.confirmPassword ? common(errors.confirmPassword) : undefined}
+        />
+        <AuthField
+          label={common('phone')}
+          name="phone"
+          type="tel"
+          inputMode="tel"
+          autoComplete="tel"
+          required={false}
+          value={values.phone}
+          onChange={(value) => update('phone', value)}
+          error={errors.phone ? common(errors.phone) : undefined}
+        />
 
         <SubmitButton
           pending={registration.isPending}

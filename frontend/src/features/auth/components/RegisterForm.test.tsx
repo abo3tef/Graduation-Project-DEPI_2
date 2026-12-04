@@ -1,9 +1,10 @@
-import {screen} from '@testing-library/react';
+import {screen, waitFor} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type {ComponentProps} from 'react';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 import {getSessionState} from '../session/session-store';
 import {renderWithIntl, resetSession} from '../test/auth-test-utils';
+import * as firebaseClient from '../google/firebase-client';
 import {RegisterForm} from './RegisterForm';
 
 vi.mock('@/i18n/navigation', () => ({
@@ -86,6 +87,7 @@ describe('RegisterForm', () => {
 
   afterEach(() => {
     resetSession();
+    vi.restoreAllMocks();
     vi.unstubAllEnvs();
     vi.unstubAllGlobals();
   });
@@ -182,6 +184,47 @@ describe('RegisterForm', () => {
       email: 'new.doctor@example.test',
       password: 'Medilog@2026',
       phone: null,
+      role: 'Doctor',
+      specialization: 'Cardiology'
+    });
+  });
+
+  it('creates a Google account with the selected registration role and specialization', async () => {
+    const user = userEvent.setup();
+    vi.spyOn(firebaseClient, 'isFirebaseConfigured').mockReturnValue(true);
+    vi.spyOn(firebaseClient, 'requestGoogleIdentity').mockResolvedValue({
+      idToken: 'fake-google-id-token',
+      displayName: 'Google Doctor'
+    });
+    reply({
+      accessToken: 'google-session-token',
+      expiresAtUtc: new Date(Date.now() + 60 * 60 * 1000).toISOString(),
+      user: {
+        id: ACCOUNT.id,
+        fullName: 'Google Doctor',
+        email: 'google.doctor@example.test',
+        role: 'Doctor',
+        doctorId: ACCOUNT.id,
+        specialization: 'Cardiology'
+      }
+    }, 201);
+    renderWithIntl(<RegisterForm />);
+
+    const specialization = await screen.findByLabelText(/Specialization/);
+    await screen.findByRole('option', {name: 'Cardiology'});
+    await user.selectOptions(specialization, 'Cardiology');
+    await user.click(screen.getByRole('button', {name: 'Create account with Google'}));
+
+    await waitFor(() => expect(getSessionState().status).toBe('authenticated'));
+
+    const [, init] = (fetch as unknown as {mock: {calls: [string | URL | Request, RequestInit][]}}).mock.calls
+      .find(([input]) => {
+        const url = typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url;
+        return url.endsWith('/api/auth/google/register');
+      })!;
+    expect(JSON.parse(String(init.body))).toEqual({
+      idToken: 'fake-google-id-token',
+      fullName: 'Google Doctor',
       role: 'Doctor',
       specialization: 'Cardiology'
     });

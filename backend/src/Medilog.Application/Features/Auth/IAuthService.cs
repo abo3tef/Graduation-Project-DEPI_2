@@ -86,4 +86,12 @@ public interface IAuthService
     Task<AuthResponse> SignInWithGoogleAsync(
         GoogleSignInRequest request,
         CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Creates a verified Doctor or Secretary account with Google, or signs in to an existing
+    /// matching account without changing its stored role.
+    /// </summary>
+    Task<GoogleRegistrationResult> RegisterWithGoogleAsync(
+        GoogleRegistrationRequest request,
+        CancellationToken cancellationToken);
 }

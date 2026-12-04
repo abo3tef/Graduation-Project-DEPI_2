@@ -109,6 +109,23 @@ cd backend
 dotnet user-secrets set "Firebase:ProjectId" "<firebase project id>" --project src/Medilog.WebAPI
 ```
 
+3. Configure the frontend's Firebase Web App values in the ignored `frontend/.env.local` file:
+
+```dotenv
+NEXT_PUBLIC_FIREBASE_API_KEY=
+NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN=
+NEXT_PUBLIC_FIREBASE_PROJECT_ID=
+NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET=
+NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID=
+NEXT_PUBLIC_FIREBASE_APP_ID=
+```
+
+These are public client configuration values, not server credentials. Use the values from the
+Firebase Console's Web App configuration and keep service-account credentials out of the frontend.
+Restart the Next.js development server after changing them. In Firebase Console, confirm that
+Google is enabled under Authentication providers and that the app's development/production host is
+listed under Authorized domains.
+
 That is all the backend needs. The token's issuer is derived as
 `https://securetoken.google.com/<projectId>`, the audience is the project id, and Google's public
 signing certificates are downloaded on first use and cached. No Firebase Admin SDK and no service

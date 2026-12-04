@@ -4,6 +4,7 @@ import {
   forgotPassword,
   login,
   register,
+  registerWithGoogle,
   resendVerification,
   resetPassword,
   signInWithGoogle,
@@ -158,6 +159,28 @@ describe('auth api', () => {
       method: 'POST',
       path: '/api/auth/google',
       body: {idToken: 'firebase-id-token'}
+    });
+  });
+
+  it('creates a Google account with the selected role and specialization', async () => {
+    install(SIGN_IN, 201);
+
+    await registerWithGoogle({
+      idToken: 'firebase-id-token',
+      fullName: '  Dr Google  ',
+      role: 'Doctor',
+      specialization: ' Cardiology '
+    });
+
+    expect(calls[0]).toEqual({
+      method: 'POST',
+      path: '/api/auth/google/register',
+      body: {
+        idToken: 'firebase-id-token',
+        fullName: 'Dr Google',
+        role: 'Doctor',
+        specialization: 'Cardiology'
+      }
     });
   });
 

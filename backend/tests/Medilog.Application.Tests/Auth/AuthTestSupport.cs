@@ -60,7 +60,8 @@ internal sealed class AuthFixture : IDisposable
             new ResendVerificationRequestValidator(),
             new ForgotPasswordRequestValidator(),
             new ResetPasswordRequestValidator(),
-            new GoogleSignInRequestValidator());
+            new GoogleSignInRequestValidator(),
+            new GoogleRegistrationRequestValidator());
     }
 
     public MedilogDbContext DbContext { get; }

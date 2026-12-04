@@ -32,9 +32,9 @@ export function getFirebaseAuth(): Auth {
 }
 
 /**
- * Performs Google sign-in using Firebase Auth popup and retrieves the raw ID token.
+ * Performs Google sign-in using Firebase Auth popup and returns the ID token and display name.
  */
-export async function requestGoogleIdToken(): Promise<string> {
+export async function requestGoogleIdentity(): Promise<{idToken: string; displayName: string | null}> {
   if (!isFirebaseConfigured()) {
     throw new Error('FIREBASE_NOT_CONFIGURED');
   }
@@ -44,7 +44,10 @@ export async function requestGoogleIdToken(): Promise<string> {
   provider.setCustomParameters({prompt: 'select_account'});
 
   const credential = await signInWithPopup(auth, provider);
-  return await credential.user.getIdToken();
+  return {
+    idToken: await credential.user.getIdToken(),
+    displayName: credential.user.displayName?.trim() || null
+  };
 }
 
 /**

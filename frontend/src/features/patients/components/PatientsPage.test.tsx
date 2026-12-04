@@ -18,6 +18,10 @@ vi.mock('@/i18n/navigation', () => ({
 
 const notify = vi.hoisted(() => ({success: vi.fn(), error: vi.fn(), info: vi.fn(), warning: vi.fn()}));
 vi.mock('@/lib/utils/toast', () => ({notify}));
+const patientExport = vi.hoisted(() => ({download: vi.fn()}));
+vi.mock('../services/patients-export', () => ({
+  downloadPatientsCsv: patientExport.download
+}));
 
 const LIST = '/api/patients';
 
@@ -30,6 +34,7 @@ beforeEach(() => {
   api = new FakeApi();
   api.install();
   api.on('GET', LIST, {body: pageOf([MONA, OMAR])});
+  patientExport.download.mockReset().mockImplementation(async () => undefined);
   actAs('Doctor');
 });
 
@@ -76,6 +81,72 @@ describe('PatientsPage', () => {
     await user.selectOptions(screen.getByLabelText('Gender'), 'Male');
 
     await waitFor(() => expect(api.callsTo('GET', LIST).at(-1)?.query.get('gender')).toBe('Male'));
+  });
+
+  it('exports every result page with the active gender filter for doctors', async () => {
+    api.on('GET', LIST, (call) => {
+      if (call.query.get('pageSize') === '50') {
+        const page = Number(call.query.get('pageNumber'));
+
+        return {
+          body: pageOf([page === 1 ? MONA : OMAR], {
+            page,
+            pageSize: 50,
+            totalCount: 51,
+            totalPages: 2
+          })
+        };
+      }
+
+      return {body: pageOf([MONA, OMAR])};
+    });
+    const user = userEvent.setup();
+    renderWithProviders(<PatientsPage />);
+    await screen.findByText('Mona Said');
+    await user.selectOptions(screen.getByLabelText('Gender'), 'Male');
+    const exportButton = screen.getByRole('button', {name: 'Export CSV for Excel'});
+    await waitFor(() => expect(exportButton).toBeEnabled());
+    await user.click(exportButton);
+
+    await waitFor(() => expect(patientExport.download).toHaveBeenCalled());
+
+    expect(patientExport.download).toHaveBeenCalledWith(
+      [MONA, OMAR],
+      'en',
+      expect.objectContaining({
+        headers: expect.objectContaining({fullName: 'Name'})
+      })
+    );
+    expect(
+      api.callsTo('GET', LIST)
+        .filter((call) => call.query.get('pageSize') === '50')
+        .map((call) => ({
+          page: call.query.get('pageNumber'),
+          gender: call.query.get('gender')
+        }))
+    ).toEqual([
+      {page: '1', gender: 'Male'},
+      {page: '2', gender: 'Male'}
+    ]);
+    expect(await screen.findByRole('status')).toHaveTextContent(
+      'Excel-compatible CSV downloaded with 2 patients.'
+    );
+  });
+
+  it('shows a translated error when an export request fails', async () => {
+    api.on('GET', LIST, (call) =>
+      call.query.get('pageSize') === '50'
+        ? problem(500, 'server.error')
+        : {body: pageOf([MONA, OMAR])}
+    );
+    const user = userEvent.setup();
+    renderWithProviders(<PatientsPage />);
+    await screen.findByText('Mona Said');
+    await user.click(screen.getByRole('button', {name: 'Export CSV for Excel'}));
+
+    expect(
+      await screen.findByText('Something went wrong on the server. Try again later.')
+    ).toBeInTheDocument();
   });
 
   it('pages through the results using the server paging metadata', async () => {
@@ -189,6 +260,7 @@ describe('PatientsPage delete', () => {
     await screen.findByText('Mona Said');
 
     expect(screen.queryByRole('button', {name: /^Delete/})).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', {name: 'Export CSV for Excel'})).not.toBeInTheDocument();
     expect(screen.getByRole('link', {name: 'Edit Mona Said'})).toBeInTheDocument();
   });
 
@@ -196,6 +268,7 @@ describe('PatientsPage delete', () => {
     renderWithProviders(<PatientsPage />, 'ar');
 
     expect(await screen.findByRole('heading', {name: 'المرضى'})).toBeInTheDocument();
+    expect(await screen.findByRole('button', {name: 'تصدير CSV لـ Excel'})).toBeInTheDocument();
     expect(await screen.findByRole('button', {name: 'حذف Mona Said'})).toBeInTheDocument();
     expect(screen.getByText('مريضان')).toBeInTheDocument();
   });

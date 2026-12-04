@@ -81,7 +81,10 @@ describe('GoogleSignInButton', () => {
   it('signs in with Google token and stores session when configured', async () => {
     const user = userEvent.setup();
     vi.spyOn(firebaseClient, 'isFirebaseConfigured').mockReturnValue(true);
-    vi.spyOn(firebaseClient, 'requestGoogleIdToken').mockResolvedValue('fake-google-id-token');
+    vi.spyOn(firebaseClient, 'requestGoogleIdentity').mockResolvedValue({
+      idToken: 'fake-google-id-token',
+      displayName: 'Google User'
+    });
     reply(signInReply());
 
     renderWithIntl(<GoogleSignInButton />);
@@ -94,12 +97,50 @@ describe('GoogleSignInButton', () => {
     expect(getSessionState().session?.accessToken).toBe('google-token');
   });
 
+  it('registers a Google account with the selected profile and stores the returned session', async () => {
+    const user = userEvent.setup();
+    vi.spyOn(firebaseClient, 'isFirebaseConfigured').mockReturnValue(true);
+    vi.spyOn(firebaseClient, 'requestGoogleIdentity').mockResolvedValue({
+      idToken: 'fake-google-id-token',
+      displayName: 'Google User'
+    });
+    reply(signInReply(), 201);
+
+    renderWithIntl(
+      <GoogleSignInButton
+        mode="register"
+        fullName=""
+        role="Doctor"
+        specialization="Cardiology"
+      />
+    );
+
+    await user.click(screen.getByRole('button', {name: /create account with google/i}));
+
+    await waitFor(() => expect(router.replace).toHaveBeenCalledWith('/dashboard'));
+    expect(getSessionState().status).toBe('authenticated');
+
+    const calls = (fetch as unknown as {
+      mock: {calls: [string | URL | Request, RequestInit][]}
+    }).mock.calls;
+    const [, init] = calls.find(([input]) => {
+      const url = typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url;
+      return url.endsWith('/api/auth/google/register');
+    })!;
+    expect(JSON.parse(String(init.body))).toEqual({
+      idToken: 'fake-google-id-token',
+      fullName: 'Google User',
+      role: 'Doctor',
+      specialization: 'Cardiology'
+    });
+  });
+
   it('handles cancellation gracefully', async () => {
     const user = userEvent.setup();
     const onError = vi.fn();
     vi.spyOn(firebaseClient, 'isFirebaseConfigured').mockReturnValue(true);
     const cancelError = {code: 'auth/popup-closed-by-user'};
-    vi.spyOn(firebaseClient, 'requestGoogleIdToken').mockRejectedValue(cancelError);
+    vi.spyOn(firebaseClient, 'requestGoogleIdentity').mockRejectedValue(cancelError);
 
     renderWithIntl(<GoogleSignInButton onError={onError} />);
 

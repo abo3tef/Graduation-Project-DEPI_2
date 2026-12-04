@@ -1,3 +1,4 @@
+using System.Security.Cryptography;
 using FluentValidation;
 using Medilog.Application.Common;
 using Medilog.Application.Common.Abstractions;
@@ -16,17 +17,17 @@ namespace Medilog.Application.Features.Auth;
 /// </summary>
 /// <remarks>
 /// <para>
-/// The role, account id and doctor id all come from the account record, never from the request
-/// (AGENTS.md §5). Unknown email and wrong password produce exactly the same exception, so the
-/// response cannot be used to enumerate accounts.
+/// A session's role, account id and doctor id come from the stored account. A selected role is
+/// accepted only when creating a new account through the closed Doctor/Secretary allow-list.
+/// Unknown email and wrong password produce the same exception during password sign-in.
 /// </para>
 /// <para>
 /// Only the password check is expensive; account state is checked afterwards so an inactive or
 /// unverified account is only revealed to a caller who knows the correct password.
 /// </para>
 /// <para>
-/// New accounts are created inactive and unverified; confirming the email address activates them
-/// (Q-11). Registration returns no token, so the account cannot be used before verification.
+/// Password registrations are inactive and unverified until the emailed link is opened (Q-11).
+/// Google registration treats Firebase's verified email as confirmation for a new account (Q-12).
 /// </para>
 /// </remarks>
 public sealed class AuthService : IAuthService
@@ -43,6 +44,7 @@ public sealed class AuthService : IAuthService
     private readonly IValidator<ForgotPasswordRequest> _forgotPasswordValidator;
     private readonly IValidator<ResetPasswordRequest> _resetPasswordValidator;
     private readonly IValidator<GoogleSignInRequest> _googleSignInValidator;
+    private readonly IValidator<GoogleRegistrationRequest> _googleRegistrationValidator;
     private readonly IGoogleTokenValidator _googleTokenValidator;
 
     public AuthService(
@@ -58,7 +60,8 @@ public sealed class AuthService : IAuthService
         IValidator<ResendVerificationRequest> resendVerificationValidator,
         IValidator<ForgotPasswordRequest> forgotPasswordValidator,
         IValidator<ResetPasswordRequest> resetPasswordValidator,
-        IValidator<GoogleSignInRequest> googleSignInValidator)
+        IValidator<GoogleSignInRequest> googleSignInValidator,
+        IValidator<GoogleRegistrationRequest> googleRegistrationValidator)
     {
         _dbContext = dbContext;
         _passwordHasher = passwordHasher;
@@ -73,6 +76,7 @@ public sealed class AuthService : IAuthService
         _forgotPasswordValidator = forgotPasswordValidator;
         _resetPasswordValidator = resetPasswordValidator;
         _googleSignInValidator = googleSignInValidator;
+        _googleRegistrationValidator = googleRegistrationValidator;
     }
 
     public async Task<AuthResponse> LoginAsync(LoginRequest request, CancellationToken cancellationToken)
@@ -113,63 +117,29 @@ public sealed class AuthService : IAuthService
                 ErrorCodes.AuthEmailAlreadyRegistered);
         }
 
-        var passwordHash = _passwordHasher.Hash(request.Password);
         var fullName = request.FullName.Trim();
-        Guid accountId;
-        UserType userType;
-
-        if (request.Role == UserRole.Doctor)
-        {
-            var doctor = new Doctor
-            {
-                FullName = fullName,
-                Email = email,
-                PasswordHash = passwordHash,
-                Phone = NormalizeOptional(request.Phone),
-                Specialization = NormalizeOptional(request.Specialization),
-                AccountStatus = AccountStatus.Inactive,
-                EmailVerifiedAtUtc = null,
-            };
-
-            _dbContext.Doctors.Add(doctor);
-            accountId = doctor.Id;
-            userType = UserType.Doctor;
-        }
-        else
-        {
-            var secretary = new Secretary
-            {
-                FullName = fullName,
-                Email = email,
-                PasswordHash = passwordHash,
-                Phone = NormalizeOptional(request.Phone),
-                AccountStatus = AccountStatus.Inactive,
-                EmailVerifiedAtUtc = null,
-            };
-
-            _dbContext.Secretaries.Add(secretary);
-            accountId = secretary.Id;
-            userType = UserType.Secretary;
-        }
+        var account = AddRegistrationAccount(
+            fullName,
+            email,
+            _passwordHasher.Hash(request.Password),
+            NormalizeOptional(request.Phone),
+            request.Role,
+            NormalizeOptional(request.Specialization),
+            AccountStatus.Inactive,
+            emailVerifiedAtUtc: null);
 
         await _dbContext.SaveChangesAsync(cancellationToken);
 
         // The account exists now, so a failure to send the email does not lose it: the user can
         // request another link through resend-verification.
         await _authTokenService.IssueEmailVerificationAsync(
-            accountId,
-            userType,
-            fullName,
-            email,
+            account.Id,
+            account.UserType,
+            account.FullName,
+            account.Email,
             cancellationToken);
 
-        return new AuthUserResponse(
-            accountId,
-            fullName,
-            email,
-            request.Role,
-            request.Role == UserRole.Doctor ? accountId : null,
-            request.Role == UserRole.Doctor ? NormalizeOptional(request.Specialization) : null);
+        return ToUserResponse(account);
     }
 
     public async Task VerifyEmailAsync(VerifyEmailRequest request, CancellationToken cancellationToken)
@@ -295,17 +265,7 @@ public sealed class AuthService : IAuthService
     {
         await RequestValidation.ValidateAsync(_googleSignInValidator, request, cancellationToken);
 
-        // Signature, issuer, audience and expiry are checked on the server; nothing from the
-        // request is trusted beyond the supplied token (Q-12).
-        var identity = await _googleTokenValidator.ValidateAsync(request.IdToken, cancellationToken);
-
-        if (!identity.EmailVerified)
-        {
-            // An address Google itself has not verified must never be used to reach an account.
-            throw new AuthenticationFailedException(
-                "Google sign-in is not available for this account.",
-                ErrorCodes.AuthInvalidGoogleToken);
-        }
+        var identity = await ValidateGoogleIdentityAsync(request.IdToken, cancellationToken);
 
         var email = AuthRules.NormalizeEmail(identity.Email);
         var account = await AuthRules.FindAccountAsync(_dbContext, email, cancellationToken);
@@ -322,6 +282,150 @@ public sealed class AuthService : IAuthService
 
         return CreateSession(account);
     }
+
+    public async Task<GoogleRegistrationResult> RegisterWithGoogleAsync(
+        GoogleRegistrationRequest request,
+        CancellationToken cancellationToken)
+    {
+        await RequestValidation.ValidateAsync(_googleRegistrationValidator, request, cancellationToken);
+
+        var identity = await ValidateGoogleIdentityAsync(request.IdToken, cancellationToken);
+        var email = AuthRules.NormalizeEmail(identity.Email);
+        var existingAccount = await AuthRules.FindAccountAsync(_dbContext, email, cancellationToken);
+
+        if (existingAccount is not null)
+        {
+            AuthRules.EnsureCanSignIn(existingAccount);
+
+            return new GoogleRegistrationResult(CreateSession(existingAccount), Created: false);
+        }
+
+        var fullName = request.FullName.Trim();
+        var specialization = NormalizeOptional(request.Specialization);
+        // The entity requires a password hash even for accounts that authenticate with Google.
+        var generatedPassword = Convert.ToBase64String(RandomNumberGenerator.GetBytes(48));
+        var account = AddRegistrationAccount(
+            fullName,
+            email,
+            _passwordHasher.Hash(generatedPassword),
+            phone: null,
+            request.Role,
+            specialization,
+            AccountStatus.Active,
+            _clock.GetUtcNow());
+
+        await _dbContext.SaveChangesAsync(cancellationToken);
+
+        return new GoogleRegistrationResult(CreateSession(account), Created: true);
+    }
+
+    private async Task<GoogleTokenIdentity> ValidateGoogleIdentityAsync(
+        string idToken,
+        CancellationToken cancellationToken)
+    {
+        // Signature, issuer, audience and expiry are checked by the server-side validator.
+        var identity = await _googleTokenValidator.ValidateAsync(idToken, cancellationToken);
+
+        if (!identity.EmailVerified)
+        {
+            throw new AuthenticationFailedException(
+                "Google sign-in is not available for this account.",
+                ErrorCodes.AuthInvalidGoogleToken);
+        }
+
+        return identity;
+    }
+
+    private AuthAccount AddRegistrationAccount(
+        string fullName,
+        string email,
+        string passwordHash,
+        string? phone,
+        UserRole role,
+        string? specialization,
+        AccountStatus accountStatus,
+        DateTimeOffset? emailVerifiedAtUtc)
+    {
+        if (role == UserRole.Doctor && string.IsNullOrWhiteSpace(specialization))
+        {
+            throw new RequestValidationException(
+                nameof(RegisterRequest.Specialization),
+                "A specialization is required for a doctor.",
+                "NotEmptyValidator");
+        }
+
+        if (role == UserRole.Secretary && !string.IsNullOrWhiteSpace(specialization))
+        {
+            throw new RequestValidationException(
+                nameof(RegisterRequest.Specialization),
+                "A specialization can only be given for a doctor.",
+                "PredicateValidator");
+        }
+
+        if (role == UserRole.Doctor)
+        {
+            var doctor = new Doctor
+            {
+                FullName = fullName,
+                Email = email,
+                PasswordHash = passwordHash,
+                Phone = phone,
+                Specialization = specialization,
+                AccountStatus = accountStatus,
+                EmailVerifiedAtUtc = emailVerifiedAtUtc,
+            };
+
+            _dbContext.Doctors.Add(doctor);
+
+            return new AuthAccount(
+                doctor.Id,
+                UserRole.Doctor,
+                doctor.FullName,
+                doctor.Email,
+                doctor.PasswordHash,
+                doctor.AccountStatus,
+                doctor.EmailVerifiedAtUtc,
+                doctor.Specialization);
+        }
+
+        if (role == UserRole.Secretary)
+        {
+            var secretary = new Secretary
+            {
+                FullName = fullName,
+                Email = email,
+                PasswordHash = passwordHash,
+                Phone = phone,
+                AccountStatus = accountStatus,
+                EmailVerifiedAtUtc = emailVerifiedAtUtc,
+            };
+
+            _dbContext.Secretaries.Add(secretary);
+
+            return new AuthAccount(
+                secretary.Id,
+                UserRole.Secretary,
+                secretary.FullName,
+                secretary.Email,
+                secretary.PasswordHash,
+                secretary.AccountStatus,
+                secretary.EmailVerifiedAtUtc);
+        }
+
+        throw new RequestValidationException(
+            nameof(RegisterRequest.Role),
+            "Only Doctor or Secretary accounts can be registered.",
+            "PredicateValidator");
+    }
+
+    private static AuthUserResponse ToUserResponse(AuthAccount account) =>
+        new(
+            account.Id,
+            account.FullName,
+            account.Email,
+            account.Role,
+            account.DoctorId,
+            account.Specialization);
 
     /// <summary>
     /// Issues the access token and account summary for an account that passed every check.

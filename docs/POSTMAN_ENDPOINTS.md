@@ -348,6 +348,33 @@ Details: `backend/docs/api/AUTH_API.md`.
 - **Errors:** `400 validation.failed` / `request.invalid`; `401 auth.invalid_google_token`;
   `403 auth.email_unverified` / `auth.account_inactive`; `503 auth.google_not_configured`.
 
+### POST http://localhost:5208/api/auth/google/register
+
+- **Auth:** Public. **Success:** `201 Created` with an `AuthResponse` for a new account, or
+  `200 OK` with an `AuthResponse` when the verified email already belongs to an account.
+- The server derives email and its Google-verification state from the validated ID token. Only
+  `Doctor` and `Secretary` may be selected; new accounts are active/verified and receive a session.
+  Existing accounts keep their stored role and must already satisfy Q-11. No Admin can be created.
+
+| Name | In | C# type | Required | Notes |
+|---|---|---|---|---|
+| `idToken` | body | `string` | yes | Firebase ID token from the Google button, non-empty, ≤ 8192 |
+| `fullName` | body | `string` | yes | Profile name from Google or the registration form, ≤ 200 |
+| `role` | body | `string` | yes | `Doctor` or `Secretary`; Admin is rejected |
+| `specialization` | body | `string` | Doctor only | Required for Doctor; null/omitted for Secretary |
+
+```json
+{
+  "idToken": "<Firebase ID token from the Google sign-in SDK>",
+  "fullName": "New Doctor",
+  "role": "Doctor",
+  "specialization": "Cardiology"
+}
+```
+
+- **Errors:** `400 validation.failed` / `request.invalid`; `401 auth.invalid_google_token`;
+  `403 auth.email_unverified` / `auth.account_inactive`; `503 auth.google_not_configured`.
+
 ---
 
 ## 2. Admin — 5 endpoints (Bearer, role `Admin` only)
@@ -1533,9 +1560,9 @@ No route, query or body parameters.
 
 ---
 
-## Endpoint count / checklist (50)
+## Endpoint count / checklist (51)
 
-Auth — 7 (Public)
+Auth — 8 (Public)
 - [x] `POST /api/auth/login`
 - [x] `POST /api/auth/register`
 - [x] `POST /api/auth/verify-email`
@@ -1543,6 +1570,7 @@ Auth — 7 (Public)
 - [x] `POST /api/auth/forgot-password`
 - [x] `POST /api/auth/reset-password`
 - [x] `POST /api/auth/google`
+- [x] `POST /api/auth/google/register`
 
 Public platform data — 2
 - [x] `GET /api/specializations`

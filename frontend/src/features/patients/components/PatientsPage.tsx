@@ -1,8 +1,8 @@
 'use client';
 
 import {useState} from 'react';
-import {FiChevronLeft, FiChevronRight, FiEdit2, FiPlus, FiTrash2} from 'react-icons/fi';
-import {useTranslations} from 'next-intl';
+import {FiChevronLeft, FiChevronRight, FiDownload, FiEdit2, FiPlus, FiTrash2} from 'react-icons/fi';
+import {useLocale, useTranslations} from 'next-intl';
 import {Link} from '@/i18n/navigation';
 import {DEFAULT_PAGE_SIZE} from '@/types/paging';
 import {
@@ -13,9 +13,12 @@ import {
   SEARCH_DEBOUNCE_MS
 } from '../hooks/usePatients';
 import {getPatientErrorKey} from '../services/patient-errors';
+import {listAllPatients} from '../services/patients.api';
+import {downloadPatientsCsv} from '../services/patients-export';
 import {
   GENDERS,
   PATIENT_SEARCH_MAX_LENGTH,
+  type BloodType,
   type Gender,
   type Patient,
   type PatientFilters
@@ -29,19 +32,26 @@ import {Alert, Button, Dialog, controlClass} from './ui';
  */
 export function PatientsPage() {
   const t = useTranslations('Patients.list');
+  const exportT = useTranslations('Patients.export');
   const errorsT = useTranslations('Patients.errors');
   const genderT = useTranslations('Patients.gender');
+  const bloodTypeT = useTranslations('Patients.bloodType');
   const statesT = useTranslations('Patients.states');
+  const locale = useLocale();
   const {identity, role} = usePatientActor();
   const [searchText, setSearchText] = useState('');
   const [gender, setGender] = useState<PatientFilters['gender']>('all');
   const [pageNumber, setPageNumber] = useState(1);
   const [toDelete, setToDelete] = useState<Patient | null>(null);
+  const [isExporting, setIsExporting] = useState(false);
+  const [exportError, setExportError] = useState<unknown>(null);
+  const [exportedCount, setExportedCount] = useState<number | null>(null);
 
   const search = useDebouncedValue(searchText.trim(), SEARCH_DEBOUNCE_MS);
   const filters: PatientFilters = {search, gender, pageNumber, pageSize: DEFAULT_PAGE_SIZE};
   const list = usePatientList(filters);
   const canDelete = role === 'Doctor';
+  const searchIsPending = searchText.trim() !== search;
 
   if (identity.status === 'loading') {
     return <p className="text-sm text-muted">{t('loading')}</p>;
@@ -55,6 +65,37 @@ export function PatientsPage() {
 
   const page = list.data;
 
+  async function exportPatients(): Promise<void> {
+    setIsExporting(true);
+    setExportError(null);
+    setExportedCount(null);
+
+    try {
+      const patients = await listAllPatients({search, gender});
+      downloadPatientsCsv(patients, locale, {
+        headers: {
+          id: exportT('columns.id'),
+          fullName: t('columns.name'),
+          dateOfBirth: t('columns.dateOfBirth'),
+          gender: t('columns.gender'),
+          phone: t('columns.phone'),
+          address: exportT('columns.address'),
+          emergencyContact: exportT('columns.emergencyContact'),
+          bloodType: exportT('columns.bloodType'),
+          createdAt: exportT('columns.createdAt')
+        },
+        gender: genderT,
+        bloodType: (value: BloodType) => bloodTypeT(value),
+        missingValue: exportT('missingValue')
+      });
+      setExportedCount(patients.length);
+    } catch (error) {
+      setExportError(error);
+    } finally {
+      setIsExporting(false);
+    }
+  }
+
   return (
     <div className="grid gap-6">
       <header className="flex flex-wrap items-end justify-between gap-4">
@@ -62,14 +103,35 @@ export function PatientsPage() {
           <h1 className="m-0 text-3xl font-black">{t('title')}</h1>
           <p className="m-0 max-w-2xl text-sm leading-6 text-muted">{t('description')}</p>
         </div>
-        <Link
-          href="/patients/new"
-          className="inline-flex min-h-10 items-center gap-2 rounded-full bg-brand px-5 text-sm font-bold text-[#06211f] transition hover:opacity-90"
-        >
-          <FiPlus aria-hidden className="size-4" />
-          {t('new')}
-        </Link>
+        <div className="flex flex-wrap items-center gap-2">
+          {role === 'Doctor' ? (
+            <Button
+              size="sm"
+              disabled={isExporting || list.isFetching || searchIsPending}
+              onClick={() => void exportPatients()}
+            >
+              <FiDownload aria-hidden className="size-4" />
+              {isExporting ? exportT('loading') : exportT('button')}
+            </Button>
+          ) : null}
+          <Link
+            href="/patients/new"
+            className="inline-flex min-h-10 items-center gap-2 rounded-full bg-brand px-5 text-sm font-bold text-[#06211f] transition hover:opacity-90"
+          >
+            <FiPlus aria-hidden className="size-4" />
+            {t('new')}
+          </Link>
+        </div>
       </header>
+
+      {exportError ? (
+        <Alert tone="error">{errorsT(getPatientErrorKey(exportError))}</Alert>
+      ) : null}
+      {exportedCount !== null ? (
+        <p role="status" className="m-0 text-sm text-muted">
+          {exportT('success', {count: exportedCount})}
+        </p>
+      ) : null}
 
       <div className="grid gap-3 sm:grid-cols-[1fr_12rem]">
         <div className="grid gap-1.5">

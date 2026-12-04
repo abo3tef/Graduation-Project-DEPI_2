@@ -56,7 +56,7 @@ Each feature has **at most 2 Cycles**: **C1 = Backend + database + tests**, **C2
 | F11 | Admin Dashboard & Full E2E Integration | Abdullah | `feature/abdullah-admin-integration` |
 
 ### F6 — Full Authentication & Identity System
-Login (`POST /api/auth/login`); Register (`POST /api/auth/register`) with role `Doctor` or `Secretary`, linking the account to its `Doctor`/`Secretary` profile and adding `DoctorId` to the JWT claims; Email Verification through SMTP; Forgot/Reset Password (`POST /api/auth/forgot-password`, `POST /api/auth/reset-password`); Google Sign-In (`POST /api/auth/google`, verifying a Firebase ID token); ready seed users (`Admin`, `Doctor`, `Secretary`); frontend screens (`/login`, `/register`, `/verify-email`, `/forgot-password`, `/reset-password`, Google button); central token handling in the API client and removal of `DevTokenPanel`.
+Login (`POST /api/auth/login`); Register (`POST /api/auth/register`) with role `Doctor` or `Secretary`, linking the account to its `Doctor`/`Secretary` profile and adding `DoctorId` to the JWT claims; Email Verification through SMTP; Forgot/Reset Password (`POST /api/auth/forgot-password`, `POST /api/auth/reset-password`); Google Sign-In (`POST /api/auth/google`) and Google registration (`POST /api/auth/google/register`) using validated Firebase ID tokens; ready seed users (`Admin`, `Doctor`, `Secretary`); frontend screens (`/login`, `/register`, `/verify-email`, `/forgot-password`, `/reset-password`, Google button); central token handling in the API client and removal of `DevTokenPanel`.
 
 ### F4-v2 — Diagnosis Delete
 `DELETE /api/medical-visits/{visitId}/diagnoses/{diagnosisId}`, backend and frontend, allowed only for the owning doctor (hard delete, decision D-23).
@@ -270,13 +270,13 @@ the old standalone Authorization or Notifications tasks.
 In scope: login, registration with role selection (`Doctor` or `Secretary` only), email verification via SMTP, forgot/reset password, Google Sign-In through Firebase ID token verification, seed users, and a central token on the frontend API client.
 
 Rules:
-- **Registration:** the role comes from a closed allow-list (`Doctor`, `Secretary`). `Admin` can never be created through registration or Google Sign-In; Admin accounts are seeded or created by an Admin.
+- **Registration:** password and Google registration accept only the closed role allow-list (`Doctor`, `Secretary`). `Admin` can never be created through registration; Admin accounts are seeded or created by an Admin. Google registration uses the role selected in the registration form only for a new account; existing accounts always keep their stored role.
 - **Passwords:** store only strong hashes; never log, return, or email passwords. Apply the approved password policy on register and reset.
 - **One-time tokens** (email verification, password reset): generate with a cryptographically secure generator, store only a hash, enforce expiry and single use, and invalidate previous tokens when a new one is issued. Expiry values are configuration, approved in `STATE.md` (Q-15).
 - **No account enumeration:** forgot-password and resend-verification return the same response whether or not the email exists. Login failures use a generic message.
 - **Account state:** inactive or unverified accounts cannot obtain a token (per Q-11).
 - **JWT:** short-lived access token; the claims contract must stay compatible with what Phase 1 authorization already reads and adds `DoctorId` for doctors (Q-14). The server derives role and ownership from the validated token only. No refresh-token flow unless approved (Q-13).
-- **Google Sign-In:** validate the Firebase ID token on the server (signature, issuer, audience, expiry). The role is never taken from the client for Google users. Account creation/linking behavior follows Q-12.
+- **Google Sign-In and registration:** validate the Firebase ID token on the server (signature, issuer, audience, expiry). `POST /api/auth/google` signs in an existing matching account using its stored role. `POST /api/auth/google/register` may create only a Doctor or Secretary selected from the closed allow-list; email and Google verification status come from the validated token, a new account is active/verified and receives a session immediately, and a matching existing account is reused without changing its role or duplicating it. Existing inactive/unverified accounts still follow Q-11. Account creation/linking behavior follows Q-12.
 - **Secrets:** SMTP credentials, JWT signing key, and Firebase configuration values are read from environment variables / user-secrets and are never committed. Only non-secret public Firebase web config may be in frontend env files.
 - **Frontend:** a single central place attaches the token to API calls; route guards are UX only. `DevTokenPanel` and any dev-token code must be removed before delivery.
 - **Not in scope:** OTP codes by SMS, multi-factor authentication, patient login, social providers other than Google.
@@ -573,12 +573,12 @@ A task/Cycle is done only when:
 - Backend: .NET 10 Web API, **MVC Controllers**, **plain Application services** (no MediatR/CQRS), **no extra repository** above `IApplicationDbContext`, FluentValidation, AutoMapper, **EF Core Code First**. (Q-05, Q-10)
 - Frontend: Next.js 16, React 19, TypeScript, `next-intl` (ar RTL / en LTR), **TanStack Query**, **native fetch, no Axios**. (Q-06)
 - Phase 1 (F1–F5) merged; Phase 2 (F6–F11) approved with the owners, branches, and 2-Cycle rule in §2.
-- Full authentication system, email verification (SMTP), password recovery, Google Sign-In (Firebase ID token) are in the approved scope. (Q-07)
+- Full authentication system, email verification (SMTP), password recovery, Google Sign-In and Google registration (Firebase ID token) are in the approved scope. (Q-07, Q-12)
 - **D-23:** hard delete for entry correction by the owning doctor (diagnosis delete).
 - Filtering/pagination, FluentValidation, AutoMapper, entity configuration per entity, `plan → build → review → done` workflow.
 
 ### Still requires approval — see `STATE.md` §8 for status and owners
-Q-11 account activation policy · Q-12 Google account creation/linking · Q-13 token lifetime, storage, refresh · Q-14 identity storage and JWT claims contract · Q-15 SMTP provider, token expiry values · Q-16 secretary-to-doctor assignment · Q-17 patient delete rule · Q-18 secretary-visible patient fields · Q-19 vital-sign fields and ranges · Q-20 timeline event types · Q-21 payment model (record the Phase 1 reality) · Q-22 admin role-change rules · DB engine name and integration branch name (record what the repo uses).
+Q-11 account activation policy · Q-13 token lifetime, storage, refresh · Q-14 identity storage and JWT claims contract · Q-15 SMTP provider, token expiry values · Q-16 secretary-to-doctor assignment · Q-17 patient delete rule · Q-18 secretary-visible patient fields · Q-19 vital-sign fields and ranges · Q-20 timeline event types · Q-21 payment model (record the Phase 1 reality) · Q-22 admin role-change rules · DB engine name and integration branch name (record what the repo uses).
 
 Phase 1 questions Q-01, Q-02, Q-03, Q-08, Q-09 were resolved by implementation; their written decisions must be recorded in `STATE.md` (§8) by the Tech Lead. Agents must not guess them: read the merged code and ask.
 

@@ -66,10 +66,26 @@ public sealed record ResetPasswordRequest(string Token, string NewPassword);
 /// Signs in with a Firebase ID token obtained by the Google button (F6-C1-T8, Q-12).
 /// </summary>
 /// <remarks>
-/// The request carries no role and no account data: the token is validated on the server and the
+/// The request carries no role or account data: the token is validated on the server and the
 /// identity, role and doctor id all come from the existing account.
 /// </remarks>
 public sealed record GoogleSignInRequest(string IdToken);
+
+/// <summary>
+/// Creates or signs in to a Doctor or Secretary account with a verified Firebase identity.
+/// </summary>
+/// <remarks>
+/// The API derives email and Google verification state only from the validated ID token.
+/// <see cref="Role"/> is accepted only for a new account and is limited to Doctor or Secretary.
+/// </remarks>
+public sealed record GoogleRegistrationRequest(
+    string IdToken,
+    string FullName,
+    UserRole Role,
+    string? Specialization);
+
+/// <summary>The authentication session and whether Google registration created a new account.</summary>
+public sealed record GoogleRegistrationResult(AuthResponse Session, bool Created);
 
 /// <summary>
 /// The account summary returned alongside an access token.

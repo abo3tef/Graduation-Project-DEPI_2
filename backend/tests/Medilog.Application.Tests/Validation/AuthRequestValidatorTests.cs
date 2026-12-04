@@ -16,6 +16,7 @@ public sealed class AuthRequestValidatorTests
     private readonly ForgotPasswordRequestValidator _forgotPasswordValidator = new();
     private readonly ResetPasswordRequestValidator _resetPasswordValidator = new();
     private readonly GoogleSignInRequestValidator _googleSignInValidator = new();
+    private readonly GoogleRegistrationRequestValidator _googleRegistrationValidator = new();
 
     [Fact]
     public void Valid_login_request_passes()
@@ -428,5 +429,64 @@ public sealed class AuthRequestValidatorTests
 
         // Assert
         Assert.True(result.IsValid);
+    }
+
+    [Fact]
+    public void Google_registration_requires_doctor_specialization()
+    {
+        // Arrange
+        var request = new GoogleRegistrationRequest(
+            "a.firebase.id.token",
+            "New Doctor",
+            UserRole.Doctor,
+            null);
+
+        // Act
+        var result = _googleRegistrationValidator.Validate(request);
+
+        // Assert
+        Assert.False(result.IsValid);
+        Assert.Contains(result.Errors, failure =>
+            failure.PropertyName == nameof(GoogleRegistrationRequest.Specialization));
+    }
+
+    [Theory]
+    [InlineData("  ", UserRole.Doctor, "Cardiology", nameof(GoogleRegistrationRequest.FullName))]
+    [InlineData("New Doctor", UserRole.Doctor, "   ", nameof(GoogleRegistrationRequest.Specialization))]
+    public void Google_registration_rejects_whitespace_required_values(
+        string fullName,
+        UserRole role,
+        string? specialization,
+        string expectedProperty)
+    {
+        var request = new GoogleRegistrationRequest(
+            "a.firebase.id.token",
+            fullName,
+            role,
+            specialization);
+
+        var result = _googleRegistrationValidator.Validate(request);
+
+        Assert.False(result.IsValid);
+        Assert.Contains(result.Errors, failure => failure.PropertyName == expectedProperty);
+    }
+
+    [Fact]
+    public void Google_registration_rejects_admin_role()
+    {
+        // Arrange
+        var request = new GoogleRegistrationRequest(
+            "a.firebase.id.token",
+            "Sneaky Admin",
+            UserRole.Admin,
+            null);
+
+        // Act
+        var result = _googleRegistrationValidator.Validate(request);
+
+        // Assert
+        Assert.False(result.IsValid);
+        Assert.Contains(result.Errors, failure =>
+            failure.PropertyName == nameof(GoogleRegistrationRequest.Role));
     }
 }

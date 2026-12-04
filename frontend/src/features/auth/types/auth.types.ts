@@ -45,6 +45,13 @@ export type RegisterInput = {
   specialization: string | null;
 };
 
+export type GoogleRegistrationInput = {
+  idToken: string;
+  fullName: string;
+  role: RegisterRole;
+  specialization: string | null;
+};
+
 export type VerifyEmailInput = {
   token: string;
   /** Copied from the emailed link for resend prefill only; the token alone authorizes verification. */

@@ -20,6 +20,7 @@ error envelope (`application/problem+json`, `code`, `traceId`, `errors`) is desc
 | `POST` | `/api/auth/forgot-password` | `email` | `204` (always) | `400` validation, `503` email |
 | `POST` | `/api/auth/reset-password` | `token`, `newPassword` | `204` | `400` validation, `401` invalid token |
 | `POST` | `/api/auth/google` | `idToken` | `200` + token | `400` validation, `401` invalid token, `403` account state, `503` not configured |
+| `POST` | `/api/auth/google/register` | `idToken`, `fullName`, `role`, `specialization?` | `201` + token for new account; `200` + token for existing account | `400` validation, `401` invalid token, `403` account state, `503` not configured |
 
 `role` accepts only `Doctor` or `Secretary` (closed allow-list; `Admin` is rejected with `400`).
 `phone` is optional. `specialization` is mandatory for Doctor registration, returned in auth/account
@@ -28,7 +29,7 @@ responses for doctors, and rejected for Secretary registration. Curated options 
 
 ## 2. Sign-in response
 
-Both `/login` and `/google` return the same shape:
+`/login`, `/google`, and `/google/register` return the same session shape:
 
 ```json
 {
@@ -59,7 +60,8 @@ Both `/login` and `/google` return the same shape:
 | `iss`, `aud`, `iat`, `nbf`, `exp`, `jti` | standard claims, HS256 with the configured key |
 
 The server derives the acting user, role and ownership from these claims only. A client-supplied
-id or role is never trusted (AGENTS.md §5).
+id or role is never trusted for sign-in; the separate registration role is allow-listed and only
+used to create a new account (AGENTS.md §5).
 
 ## 3. Registration and email verification
 
@@ -94,6 +96,36 @@ In Development with SMTP disabled, the verification link and full message body a
 the API console so the register → verify → sign-in flow can be exercised without SMTP. With SMTP
 enabled, message bodies and tokens are never logged.
 
+### Google registration
+
+The registration screen may create a Doctor or Secretary through Firebase Google authentication:
+
+```http
+POST /api/auth/google/register
+{
+  "idToken": "<Firebase ID token>",
+  "fullName": "New Doctor",
+  "role": "Doctor",
+  "specialization": "Cardiology"
+}
+```
+
+The server validates the ID token and derives the email and email-verification state from its
+verified claims; it never accepts an email address from the request. Only `Doctor` and `Secretary`
+are allowed, and a Doctor must provide a specialization. A new account is created active and
+email-verified because Google has verified the address, then an access-token session is returned
+with `201 Created` (no `Location` header; there is no account read route). No email-verification
+message is sent for this flow.
+
+If that verified email already belongs to an account, the API returns `200 OK` with a session for
+the existing account, preserving its stored role and profile. Existing inactive or unverified
+accounts remain blocked by Q-11. The request's selected role never changes an existing account,
+and Google registration cannot create an Admin.
+
+The generated password hash for a Google-created account is random and undisclosed. The account
+authenticates with Google; the password-reset flow can be used if the user later wants to set a
+password.
+
 ## 4. Password recovery
 
 `POST /api/auth/forgot-password` emails a reset link only when the address has an account and
@@ -122,7 +154,7 @@ in until it completes verification.
 | `auth.account_inactive` | 403 | Account deactivated by an administrator (F11) |
 | `auth.email_already_registered` | 409 | Registration reuses an existing account email |
 | `auth.token_invalid` | 401 | Verification/reset token unknown, used, expired or wrong purpose |
-| `auth.invalid_google_token` | 401 | Firebase token invalid, or no existing account for its email |
+| `auth.invalid_google_token` | 401 | Firebase token invalid, Google email unverified, or no matching account during sign-in |
 | `auth.google_not_configured` | 503 | `Firebase:ProjectId` is not configured |
 | `auth.not_configured` | 503 | JWT signing key missing, or email cannot be sent |
 
@@ -136,8 +168,10 @@ in until it completes verification.
   login reports the same error for an unknown email and a wrong password.
 - Email is only ever sent to the address stored on the account, never to a caller-supplied one.
 - Google Sign-In validates the Firebase ID token on the server (signature, issuer, audience,
-  expiry) and only signs in an existing, email-verified, active account with the same address. It
-  never creates an account and never takes a role from the client (Q-12).
+  expiry). `/google` signs in an existing account with the same verified email and stored role;
+  `/google/register` may create only a Doctor or Secretary using the selected allow-listed role.
+  New accounts use the token-verified email and are activated immediately; an existing account is
+  reused without changing its role, and its Q-11 state is still enforced (Q-12).
 - Logs contain no password, token, email body or medical data.
 
 ## 8. Related documents

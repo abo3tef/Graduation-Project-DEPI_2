@@ -4,14 +4,16 @@ using Medilog.Application.Common.Abstractions;
 using Medilog.Application.Common.Exceptions;
 using Medilog.Domain.Entities;
 using Medilog.Domain.Enums;
+using Medilog.Infrastructure.Persistence.Context;
 using Medilog.WebAPI.Tests.Support;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 
 namespace Medilog.WebAPI.Tests.Api;
 
 /// <summary>
-/// End-to-end tests for POST /api/auth/google (F6-C1-T8, decision Q-12).
+/// End-to-end tests for Google sign-in and registration (F6-C1-T8, decision Q-12).
 /// </summary>
 /// <remarks>
 /// The Firebase validator is replaced with <see cref="FakeGoogleTokenValidator"/>; routing,
@@ -20,6 +22,7 @@ namespace Medilog.WebAPI.Tests.Api;
 public sealed class AuthGoogleApiTests
 {
     private const string GoogleUrl = "/api/auth/google";
+    private const string GoogleRegisterUrl = "/api/auth/google/register";
 
     [Fact]
     public async Task Valid_google_identity_for_a_verified_doctor_returns_a_token()
@@ -157,6 +160,109 @@ public sealed class AuthGoogleApiTests
 
         var problem = await response.ReadJsonAsync();
         Assert.Equal(ErrorCodes.AuthAccountInactive, problem.GetProperty("code").GetString());
+    }
+
+    [Fact]
+    public async Task New_verified_google_doctor_returns_201_and_an_active_session()
+    {
+        // Arrange
+        var validator = new FakeGoogleTokenValidator
+        {
+            NextIdentity = new GoogleTokenIdentity("google-subject", "new@medilog.test", true),
+        };
+
+        using var factory = CreateFactory(validator);
+        using var client = factory.CreateClient();
+
+        // Act
+        var response = await client.PostAsJsonAsync(GoogleRegisterUrl, new
+        {
+            idToken = "firebase-token",
+            fullName = "New Google Doctor",
+            role = "Doctor",
+            specialization = "Cardiology",
+        });
+
+        // Assert
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+
+        var body = await response.ReadJsonAsync();
+        Assert.Equal("Doctor", body.GetProperty("user").GetProperty("role").GetString());
+        Assert.False(string.IsNullOrWhiteSpace(body.GetProperty("accessToken").GetString()));
+
+        using var scope = factory.Services.CreateScope();
+        var dbContext = scope.ServiceProvider.GetRequiredService<MedilogDbContext>();
+        var doctor = await dbContext.Doctors.SingleAsync();
+        Assert.Equal("new@medilog.test", doctor.Email);
+        Assert.Equal(AccountStatus.Active, doctor.AccountStatus);
+        Assert.NotNull(doctor.EmailVerifiedAtUtc);
+        Assert.Equal("Cardiology", doctor.Specialization);
+    }
+
+    [Fact]
+    public async Task Google_registration_reuses_matching_account_without_changing_role()
+    {
+        // Arrange
+        var validator = new FakeGoogleTokenValidator
+        {
+            NextIdentity = new GoogleTokenIdentity("google-subject", "secretary@medilog.test", true),
+        };
+
+        using var factory = CreateFactory(validator);
+        await factory.SeedAsync(dbContext => dbContext.Secretaries.Add(new Secretary
+        {
+            FullName = "Existing Secretary",
+            Email = "secretary@medilog.test",
+            PasswordHash = "not-a-real-hash",
+            AccountStatus = AccountStatus.Active,
+            EmailVerifiedAtUtc = DateTimeOffset.UtcNow,
+        }));
+        using var client = factory.CreateClient();
+
+        // Act
+        var response = await client.PostAsJsonAsync(GoogleRegisterUrl, new
+        {
+            idToken = "firebase-token",
+            fullName = "Changed Name",
+            role = "Doctor",
+            specialization = "Cardiology",
+        });
+
+        // Assert
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var body = await response.ReadJsonAsync();
+        Assert.Equal("Secretary", body.GetProperty("user").GetProperty("role").GetString());
+
+        using var scope = factory.Services.CreateScope();
+        var dbContext = scope.ServiceProvider.GetRequiredService<MedilogDbContext>();
+        Assert.Empty(await dbContext.Doctors.ToListAsync());
+        Assert.Single(await dbContext.Secretaries.ToListAsync());
+    }
+
+    [Fact]
+    public async Task Google_registration_rejects_admin_role()
+    {
+        // Arrange
+        var validator = new FakeGoogleTokenValidator
+        {
+            NextIdentity = new GoogleTokenIdentity("google-subject", "admin@medilog.test", true),
+        };
+
+        using var factory = CreateFactory(validator);
+        using var client = factory.CreateClient();
+
+        // Act
+        var response = await client.PostAsJsonAsync(GoogleRegisterUrl, new
+        {
+            idToken = "firebase-token",
+            fullName = "Sneaky Admin",
+            role = "Admin",
+        });
+
+        // Assert
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        var problem = await response.ReadJsonAsync();
+        Assert.Equal(ErrorCodes.ValidationFailed, problem.GetProperty("code").GetString());
     }
 
     private static WebApiFactory CreateFactory(FakeGoogleTokenValidator validator) =>

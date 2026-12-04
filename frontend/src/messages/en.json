@@ -960,8 +960,12 @@
     },
     "register": {
       "title": "Create your account",
-      "subtitle": "Register as a doctor or a secretary. You confirm your email before the first sign-in.",
+      "subtitle": "Register as a doctor or secretary. Verify email registrations, or create and enter a verified Google account immediately.",
       "roleHint": "Administrator accounts are created by an administrator.",
+      "google": "Create account with Google",
+      "googleHint": "Uses the selected role. A verified Google account is created and signed in immediately; an existing account keeps its current role.",
+      "googleNameRequired": "Google did not provide a name. Enter your full name above and try again.",
+      "googleSpecializationRequired": "Select a specialization before continuing as a doctor.",
       "submit": "Create account",
       "haveAccount": "Already have an account?",
       "signIn": "Sign in",
@@ -1161,6 +1165,19 @@
         "position": "Page {page} of {total}",
         "previous": "Previous",
         "next": "Next"
+      }
+    },
+    "export": {
+      "button": "Export CSV for Excel",
+      "loading": "Preparing file…",
+      "success": "Excel-compatible CSV downloaded with {count} patients.",
+      "missingValue": "—",
+      "columns": {
+        "id": "Patient ID",
+        "address": "Address",
+        "emergencyContact": "Emergency contact",
+        "bloodType": "Blood type",
+        "createdAt": "Added on"
       }
     },
     "gender": {

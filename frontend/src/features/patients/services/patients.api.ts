@@ -1,5 +1,5 @@
 import {apiRequest, apiRequestVoid} from '@/lib/api';
-import type {PagedResult} from '@/types/paging';
+import {MAX_PAGE_SIZE, type PagedResult} from '@/types/paging';
 import {
   PATIENT_LOOKUP_LIMIT,
   type DoctorOption,
@@ -27,6 +27,30 @@ export async function listPatients(
   });
 
   return readPatientPage(data);
+}
+
+/** Fetches every page for an export while respecting the API's shared maximum page size. */
+export async function listAllPatients(
+  filters: Pick<PatientFilters, 'search' | 'gender'>,
+  signal?: AbortSignal
+): Promise<readonly Patient[]> {
+  const patients: Patient[] = [];
+  let pageNumber = 1;
+  let totalPages = 1;
+
+  while (pageNumber <= totalPages) {
+    const page = await listPatients(
+      {...filters, pageNumber, pageSize: MAX_PAGE_SIZE},
+      signal
+    );
+    patients.push(...page.items);
+    if (pageNumber === 1) {
+      totalPages = page.totalPages;
+    }
+    pageNumber += 1;
+  }
+
+  return patients;
 }
 
 export async function getPatient(id: string, signal?: AbortSignal): Promise<Patient> {

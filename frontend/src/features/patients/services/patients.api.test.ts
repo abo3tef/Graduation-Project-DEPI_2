@@ -7,6 +7,7 @@ import {
   createPatient,
   deletePatient,
   getPatient,
+  listAllPatients,
   listPatients,
   lookupPatients,
   updatePatient
@@ -58,6 +59,34 @@ describe('patients api', () => {
     const call = api.callsTo('GET', '/api/patients')[0];
     expect(call?.query.get('gender')).toBe('Male');
     expect(call?.query.has('search')).toBe(false);
+  });
+
+  it('fetches every matching page using the shared maximum page size for exports', async () => {
+    api.on('GET', '/api/patients', (call) => {
+      const page = Number(call.query.get('pageNumber'));
+
+      return {
+        body: pageOf([makePatient({id: `patient-${page}`, fullName: `Patient ${page}`})], {
+          page,
+          pageSize: 50,
+          totalCount: 51,
+          totalPages: 2
+        })
+      };
+    });
+
+    const result = await listAllPatients({search: 'sara', gender: 'Female'});
+
+    expect(result.map((patient) => patient.id)).toEqual(['patient-1', 'patient-2']);
+    expect(api.callsTo('GET', '/api/patients').map((call) => ({
+      page: call.query.get('pageNumber'),
+      pageSize: call.query.get('pageSize'),
+      search: call.query.get('search'),
+      gender: call.query.get('gender')
+    }))).toEqual([
+      {page: '1', pageSize: '50', search: 'sara', gender: 'Female'},
+      {page: '2', pageSize: '50', search: 'sara', gender: 'Female'}
+    ]);
   });
 
   it('creates a patient for a doctor with the blood type and without a doctorId', async () => {

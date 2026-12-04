@@ -4,8 +4,9 @@ import {useState} from 'react';
 import {useTranslations} from 'next-intl';
 import {isApiError} from '@/lib/api';
 import {authErrorMessageKey} from '../errors/authErrorMessageKey';
-import {isFirebaseCancelled, isFirebaseConfigured, requestGoogleIdToken} from '../google/firebase-client';
-import {useGoogleSignIn} from '../hooks/useAuthMutations';
+import {isFirebaseCancelled, isFirebaseConfigured, requestGoogleIdentity} from '../google/firebase-client';
+import {useGoogleRegistration, useGoogleSignIn} from '../hooks/useAuthMutations';
+import type {RegisterRole} from '../types/auth.types';
 import {FormAlert} from './AuthCard';
 
 function GoogleIcon({className = 'size-4'}: {className?: string}) {
@@ -36,23 +37,33 @@ type GoogleSignInButtonProps = {
   next?: string | null;
   /** Callback for parent form to receive the error message */
   onError?: (message: string) => void;
-};
+} & (
+  | {mode?: 'signIn'}
+  | {
+      mode: 'register';
+      fullName: string;
+      role: RegisterRole;
+      specialization: string | null;
+    }
+);
 
 /**
  * Google Sign-In button backed by Firebase Auth and POST /api/auth/google (F6-C2, Q-12).
  * Renders even when Firebase keys are absent, reporting an explanation when clicked.
  */
-export function GoogleSignInButton({next = null, onError}: GoogleSignInButtonProps) {
+export function GoogleSignInButton(props: GoogleSignInButtonProps) {
   const t = useTranslations('Auth');
   const common = useTranslations('Auth.common');
   const errorMessages = useTranslations('Auth.errors');
   const googleSignIn = useGoogleSignIn();
+  const googleRegistration = useGoogleRegistration();
   const [localError, setLocalError] = useState<string | null>(null);
   const [inFlight, setInFlight] = useState(false);
+  const next = props.next ?? null;
 
   function reportError(message: string): void {
     setLocalError(message);
-    onError?.(message);
+    props.onError?.(message);
   }
 
   async function onClick(): Promise<void> {
@@ -63,23 +74,48 @@ export function GoogleSignInButton({next = null, onError}: GoogleSignInButtonPro
       return;
     }
 
+    if (props.mode === 'register') {
+      if (props.role === 'Doctor' && !props.specialization?.trim()) {
+        reportError(t('register.googleSpecializationRequired'));
+        return;
+      }
+    }
+
     setInFlight(true);
     try {
-      const idToken = await requestGoogleIdToken();
-      googleSignIn.mutate(
-        {input: idToken, next},
-        {
-          onError: (error) => {
-            const message = isApiError(error)
-              ? errorMessages(authErrorMessageKey(error))
-              : common('unexpected');
-            reportError(message);
-          },
-          onSettled: () => {
-            setInFlight(false);
-          }
+      const {idToken, displayName} = await requestGoogleIdentity();
+      const mutationOptions = {
+        onError: (error: unknown) => {
+          const message = isApiError(error)
+            ? errorMessages(authErrorMessageKey(error))
+            : common('unexpected');
+          reportError(message);
+        },
+        onSettled: () => setInFlight(false)
+      };
+
+      if (props.mode === 'register') {
+        const fullName = props.fullName.trim() || displayName || '';
+        if (!fullName) {
+          setInFlight(false);
+          reportError(t('register.googleNameRequired'));
+          return;
         }
-      );
+        googleRegistration.mutate(
+          {
+            input: {
+              idToken,
+              fullName,
+              role: props.role,
+              specialization: props.role === 'Doctor' ? props.specialization : null
+            },
+            next
+          },
+          mutationOptions
+        );
+      } else {
+        googleSignIn.mutate({input: idToken, next}, mutationOptions);
+      }
     } catch (error) {
       setInFlight(false);
       if (isFirebaseCancelled(error)) {
@@ -90,7 +126,7 @@ export function GoogleSignInButton({next = null, onError}: GoogleSignInButtonPro
     }
   }
 
-  const isPending = inFlight || googleSignIn.isPending;
+  const isPending = inFlight || googleSignIn.isPending || googleRegistration.isPending;
 
   return (
     <div className="grid gap-2">
@@ -101,9 +137,15 @@ export function GoogleSignInButton({next = null, onError}: GoogleSignInButtonPro
         className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-xl border border-border bg-surface px-4 py-2.5 text-sm font-semibold text-foreground shadow-sm transition hover:bg-surface-elevated hover:border-brand/40 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand disabled:cursor-not-allowed disabled:opacity-50"
       >
         <GoogleIcon className="size-4 shrink-0" />
-        <span>{isPending ? common('submitting') : t('login.google')}</span>
+        <span>
+          {isPending
+            ? common('submitting')
+            : props.mode === 'register'
+              ? t('register.google')
+              : t('login.google')}
+        </span>
       </button>
-      {!onError && localError ? <FormAlert>{localError}</FormAlert> : null}
+      {!props.onError && localError ? <FormAlert>{localError}</FormAlert> : null}
     </div>
   );
 }

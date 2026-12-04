@@ -10,6 +10,7 @@ import {
   forgotPassword,
   login,
   register,
+  registerWithGoogle,
   resendVerification,
   resetPassword,
   signInWithGoogle,
@@ -19,6 +20,7 @@ import {resolveRedirectTarget} from '../routing/landing';
 import {setSession, type AuthSession} from '../session/session-store';
 import type {
   LoginInput,
+  GoogleRegistrationInput,
   RegisterInput,
   ResetPasswordInput,
   VerifyEmailInput
@@ -61,6 +63,10 @@ export function useLogin() {
 
 export function useGoogleSignIn() {
   return useSignInMutation<string>(signInWithGoogle);
+}
+
+export function useGoogleRegistration() {
+  return useSignInMutation<GoogleRegistrationInput>(registerWithGoogle);
 }
 
 export function useRegister() {
