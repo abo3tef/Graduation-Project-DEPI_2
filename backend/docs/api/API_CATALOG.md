@@ -16,5 +16,6 @@ pagination, error, and JSON rules are in [`CONVENTIONS.md`](CONVENTIONS.md).
 | Doctor dashboard | `GET /api/dashboard/doctor` | Doctor | Dashboard feature contract/report |
 | Administration | `GET /api/admin/users`; `PUT /users/{id}/status`, `/role`; `GET, PUT /secretaries/{secretaryId}/doctors` | Admin | [`ADMIN_API.md`](ADMIN_API.md) |
 
-OpenAPI is available in Development at `/openapi/v1.json`. This catalog is an index, not a
+Swagger UI is available in Development at `/swagger`, with its document at `/swagger/v1/swagger.json`.
+The built-in OpenAPI JSON remains at `/openapi/v1.json`. This catalog is an index, not a
 replacement for feature contracts; request and response fields belong in the linked documents.

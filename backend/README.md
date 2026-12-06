@@ -71,7 +71,9 @@ Default development URLs (from `launchSettings.json`):
 - HTTP: `http://localhost:5208`
 - HTTPS: `https://localhost:7206`
 
-OpenAPI document in development: `http://localhost:5208/openapi/v1.json`.
+Swagger UI in development: `http://localhost:5208/swagger` (the API root redirects there).
+Swagger JSON: `http://localhost:5208/swagger/v1/swagger.json`. The built-in OpenAPI JSON
+document remains available at `http://localhost:5208/openapi/v1.json`.
 
 ## Persistence foundation
 

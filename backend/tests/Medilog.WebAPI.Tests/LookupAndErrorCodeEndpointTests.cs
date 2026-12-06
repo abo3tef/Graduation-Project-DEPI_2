@@ -184,4 +184,35 @@ public class LookupAndErrorCodeEndpointTests
         Assert.Contains("/api/appointments/lookups/doctors", paths);
         Assert.Contains("/api/appointments/lookups/patients", paths);
     }
+
+    [Fact]
+    public async Task Swagger_ui_and_document_are_available_with_bearer_authentication()
+    {
+        await using var api = new ApiFactory();
+        using var client = api.CreateClient();
+
+        using var ui = await client.GetAsync("/swagger/index.html");
+        Assert.Equal(HttpStatusCode.OK, ui.StatusCode);
+        Assert.Contains("Swagger UI", await ui.Content.ReadAsStringAsync());
+
+        using var swaggerDocumentResponse = await client.GetAsync("/swagger/v1/swagger.json");
+        Assert.Equal(HttpStatusCode.OK, swaggerDocumentResponse.StatusCode);
+        var document = await swaggerDocumentResponse.ReadJsonAsync();
+        Assert.True(document.TryGetProperty("security", out _));
+        Assert.True(document.GetProperty("components")
+            .GetProperty("securitySchemes")
+            .TryGetProperty("Bearer", out _));
+    }
+
+    [Fact]
+    public async Task Development_api_root_redirects_to_swagger_ui()
+    {
+        await using var api = new ApiFactory();
+        using var client = api.CreateClient();
+
+        using var response = await client.GetAsync("/", HttpCompletionOption.ResponseHeadersRead);
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal("/swagger/index.html", response.RequestMessage?.RequestUri?.AbsolutePath);
+    }
 }
