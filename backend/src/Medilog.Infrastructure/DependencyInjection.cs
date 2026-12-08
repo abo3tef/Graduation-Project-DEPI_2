@@ -79,7 +79,7 @@ public static class DependencyInjection
         services.AddSingleton(provider =>
             CreateTokenLifetimes(provider.GetRequiredService<IConfiguration>()));
 
-        // Transactional email (F6-C1-T9, decisions D-39/D-41). The SMTP password is a secret and
+        // Transactional email (F6-C1-T9, decision D-39). The SMTP password is a secret and
         // stays in user-secrets / environment variables; the dev sink path is resolved against the
         // host content root so it lands in the repository's gitignored logs directory.
         services.AddSingleton(provider =>

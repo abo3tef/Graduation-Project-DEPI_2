@@ -12,11 +12,8 @@ namespace Medilog.Infrastructure.Email;
 /// of being sent, so the demo works without SMTP credentials (D-39). The WebAPI host refuses to
 /// start with email disabled outside Development, so this can never silently drop real mail.
 /// </para>
-/// <para>
 /// Host credentials and the SMTP password are secrets and come from user-secrets or environment
-/// variables; they are never committed (AGENTS.md §5). The section is read manually so no
-/// additional configuration package is required (D-41).
-/// </para>
+/// variables; they are never committed (AGENTS.md §5).
 /// </remarks>
 public sealed class EmailOptions
 {

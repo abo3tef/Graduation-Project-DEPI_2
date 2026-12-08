@@ -47,7 +47,7 @@ export function MedicalRecordsWorkspace() {
   }
 
   return (
-    <main className="flex flex-col gap-6">
+    <div className="mx-auto flex w-full max-w-4xl flex-col gap-6">
       <header>
         <p className="text-xs font-semibold uppercase tracking-[0.2em] text-brand">
           {t('eyebrow')}
@@ -65,7 +65,7 @@ export function MedicalRecordsWorkspace() {
         </Link>
       </header>
 
-      <div className="flex max-w-4xl flex-col gap-6">
+      <div className="flex flex-col gap-6">
         <section
           aria-labelledby="browse-visits-title"
           className="rounded-2xl border border-border bg-surface p-5 sm:p-6"
@@ -240,6 +240,6 @@ export function MedicalRecordsWorkspace() {
           </div>
         </section>
       </div>
-    </main>
+    </div>
   );
 }

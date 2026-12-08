@@ -8,7 +8,7 @@ import {getPatientErrorKey} from '../services/patient-errors';
 
 function Shell({title, description, children}: {title: string; description: string; children: React.ReactNode}) {
   return (
-    <div className="grid max-w-3xl gap-6">
+    <div className="mx-auto grid w-full max-w-3xl gap-6">
       <header className="grid gap-1">
         <h1 className="m-0 text-3xl font-black">{title}</h1>
         <p className="m-0 text-sm leading-6 text-muted">{description}</p>

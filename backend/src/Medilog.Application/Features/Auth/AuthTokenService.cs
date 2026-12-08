@@ -56,13 +56,11 @@ public sealed class AuthTokenService
     {
         var rawToken = await StoreTokenAsync(userId, userType, AuthTokenPurpose.EmailVerification, cancellationToken);
         var link = _linkBuilder.BuildEmailVerificationLink(rawToken, email);
-        var body = AuthEmailTemplates.VerificationBody(
-            fullName,
-            link,
-            _lifetimes.EmailVerification);
+        var body = AuthEmailTemplates.VerificationBody(fullName, link, _lifetimes.EmailVerification);
+        var htmlBody = AuthEmailTemplates.VerificationHtmlBody(fullName, link, _lifetimes.EmailVerification);
 
         await _emailService.SendAsync(
-            new EmailMessage(email, AuthEmailTemplates.VerificationSubject, body),
+            new EmailMessage(email, AuthEmailTemplates.VerificationSubject, body, htmlBody),
             cancellationToken);
     }
 
@@ -76,13 +74,11 @@ public sealed class AuthTokenService
     {
         var rawToken = await StoreTokenAsync(userId, userType, AuthTokenPurpose.PasswordReset, cancellationToken);
         var link = _linkBuilder.BuildPasswordResetLink(rawToken);
-        var body = AuthEmailTemplates.ResetBody(
-            fullName,
-            link,
-            _lifetimes.PasswordReset);
+        var body = AuthEmailTemplates.ResetBody(fullName, link, _lifetimes.PasswordReset);
+        var htmlBody = AuthEmailTemplates.ResetHtmlBody(fullName, link, _lifetimes.PasswordReset);
 
         await _emailService.SendAsync(
-            new EmailMessage(email, AuthEmailTemplates.ResetSubject, body),
+            new EmailMessage(email, AuthEmailTemplates.ResetSubject, body, htmlBody),
             cancellationToken);
     }
 

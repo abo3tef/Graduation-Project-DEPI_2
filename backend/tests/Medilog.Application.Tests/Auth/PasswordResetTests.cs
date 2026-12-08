@@ -1,3 +1,4 @@
+using System.Net;
 using Medilog.Application.Common;
 using Medilog.Application.Common.Exceptions;
 using Medilog.Application.Features.Auth;
@@ -33,6 +34,12 @@ public sealed class PasswordResetTests
         Assert.Equal(EmailAddress, message.To);
         Assert.Contains("reset-password?token=", message.Body, StringComparison.Ordinal);
         Assert.DoesNotContain(AuthFixture.Password, message.Body, StringComparison.Ordinal);
+        Assert.Contains("تجاهل الرسالة", message.Body, StringComparison.Ordinal);
+
+        var htmlBody = Assert.IsType<string>(message.HtmlBody);
+        Assert.Contains("reset-password?token=", htmlBody, StringComparison.Ordinal);
+        Assert.Contains("إعادة تعيين كلمة المرور", WebUtility.HtmlDecode(htmlBody), StringComparison.Ordinal);
+        Assert.DoesNotContain(AuthFixture.Password, htmlBody, StringComparison.Ordinal);
 
         var stored = await fixture.DbContext.AuthTokens.SingleAsync();
         var rawToken = fixture.LastToken();

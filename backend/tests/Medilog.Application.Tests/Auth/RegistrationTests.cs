@@ -1,3 +1,4 @@
+using System.Net;
 using Medilog.Application.Common;
 using Medilog.Application.Common.Exceptions;
 using Medilog.Application.Features.Auth.Contracts;
@@ -52,6 +53,13 @@ public sealed class RegistrationTests
         Assert.Equal("new.doctor@medilog.test", message.To);
         Assert.Contains("verify-email?token=", message.Body, StringComparison.Ordinal);
         Assert.DoesNotContain("Valid#Passw0rd", message.Body, StringComparison.Ordinal);
+        Assert.Contains("أكّد بريدك الإلكتروني", message.Body, StringComparison.Ordinal);
+
+        var htmlBody = Assert.IsType<string>(message.HtmlBody);
+        Assert.Contains("verify-email?token=", htmlBody, StringComparison.Ordinal);
+        Assert.Contains("&amp;email=", htmlBody, StringComparison.Ordinal);
+        Assert.Contains("تأكيد البريد الإلكتروني", WebUtility.HtmlDecode(htmlBody), StringComparison.Ordinal);
+        Assert.DoesNotContain("Valid#Passw0rd", htmlBody, StringComparison.Ordinal);
     }
 
     [Fact]

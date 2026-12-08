@@ -75,6 +75,10 @@ The log records only the file name; the recipient, subject and token are never l
 
 ### With SMTP
 
+Transactional verification and password-reset emails use a bilingual HTML design with a plain-text
+fallback, sent over SMTP with MailKit. Providers such as Resend or Gmail use the same settings below;
+use the sender address permitted by that provider.
+
 ```powershell
 cd backend
 dotnet user-secrets set "Email:Enabled" "true" --project src/Medilog.WebAPI

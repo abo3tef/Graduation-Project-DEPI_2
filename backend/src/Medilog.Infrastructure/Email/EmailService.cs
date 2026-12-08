@@ -1,21 +1,23 @@
-using System.Net;
-using System.Net.Mail;
+using System.IO;
+using System.Net.Sockets;
 using System.Text;
 using Medilog.Application.Common.Abstractions;
 using Medilog.Application.Common.Exceptions;
+using MailKit;
+using MailKit.Net.Smtp;
+using MailKit.Security;
 using Microsoft.Extensions.Logging;
+using MimeKit;
+using MailKitAuthenticationException = MailKit.Security.AuthenticationException;
+using SystemAuthenticationException = System.Security.Authentication.AuthenticationException;
 
 namespace Medilog.Infrastructure.Email;
 
 /// <summary>
 /// Sends transactional email over SMTP, or writes it to the development sink when SMTP is disabled
-/// (F6-C1-T9, decisions D-39/D-41).
+/// (F6-C1-T9, decision D-39).
 /// </summary>
 /// <remarks>
-/// <para>
-/// Only the BCL is used: <see cref="SmtpClient"/> for delivery and a plain <c>.eml</c> file for the
-/// development sink, so no mail package is added (D-41).
-/// </para>
 /// <para>
 /// With SMTP enabled the message body is never logged, and SMTP failures are rethrown with a
 /// generic <c>503 auth.not_configured</c> style failure instead of the SMTP detail. The development
@@ -53,33 +55,29 @@ public sealed class EmailService : IEmailService
 
     private async Task SendOverSmtpAsync(EmailMessage message, CancellationToken cancellationToken)
     {
-        using var mail = new MailMessage
-        {
-            From = new MailAddress(_options.FromAddress, _options.FromName),
-            Subject = message.Subject,
-            Body = message.Body,
-            IsBodyHtml = false,
-            BodyEncoding = Encoding.UTF8,
-            SubjectEncoding = Encoding.UTF8,
-        };
-
-        mail.To.Add(message.To);
-
-        using var client = new SmtpClient(_options.Host, _options.Port)
-        {
-            EnableSsl = _options.UseStartTls,
-            DeliveryMethod = SmtpDeliveryMethod.Network,
-            UseDefaultCredentials = false,
-            Credentials = string.IsNullOrWhiteSpace(_options.UserName)
-                ? CredentialCache.DefaultNetworkCredentials
-                : new NetworkCredential(_options.UserName, _options.Password),
-        };
+        var mail = CreateMimeMessage(message);
+        using var client = new SmtpClient();
 
         try
         {
-            await client.SendMailAsync(mail, cancellationToken);
+            var socketOptions = _options.UseStartTls
+                ? SecureSocketOptions.StartTls
+                : SecureSocketOptions.None;
+
+            await client.ConnectAsync(_options.Host, _options.Port, socketOptions, cancellationToken);
+
+            if (!string.IsNullOrWhiteSpace(_options.UserName))
+            {
+                await client.AuthenticateAsync(_options.UserName, _options.Password, cancellationToken);
+            }
+
+            await client.SendAsync(mail, cancellationToken);
+            await client.DisconnectAsync(true, cancellationToken);
         }
-        catch (Exception exception) when (exception is SmtpException or InvalidOperationException)
+        catch (Exception exception) when (
+            exception is ProtocolException or CommandException or ServiceNotConnectedException or
+                ServiceNotAuthenticatedException or MailKitAuthenticationException or IOException or
+                SocketException or SystemAuthenticationException or InvalidOperationException)
         {
             // The SMTP detail can name internal hosts and accounts, so it is not returned to the
             // client and not logged with the message body (AGENTS.md §5).
@@ -102,7 +100,7 @@ public sealed class EmailService : IEmailService
             ".eml");
 
         var path = Path.Combine(_options.DevMailDirectory, fileName);
-        var content = BuildMimeMessage(message);
+        var content = CreateMimeMessage(message).ToString();
 
         await File.WriteAllTextAsync(path, content, Encoding.UTF8, cancellationToken);
 
@@ -117,16 +115,23 @@ public sealed class EmailService : IEmailService
             message.Body);
     }
 
-    private string BuildMimeMessage(EmailMessage message) =>
-        string.Join(
-            "\r\n",
-            "From: " + new MailAddress(_options.FromAddress, _options.FromName).ToString(),
-            "To: " + message.To,
-            "Subject: " + message.Subject,
-            "Date: " + _clock.GetUtcNow().ToString("r"),
-            "MIME-Version: 1.0",
-            "Content-Type: text/plain; charset=utf-8",
-            "Content-Transfer-Encoding: 8bit",
-            string.Empty,
-            message.Body);
+    private MimeMessage CreateMimeMessage(EmailMessage message)
+    {
+        var body = new BodyBuilder
+        {
+            TextBody = message.Body,
+            HtmlBody = message.HtmlBody,
+        };
+        var mail = new MimeMessage
+        {
+            Date = _clock.GetUtcNow(),
+            Subject = message.Subject,
+            Body = body.ToMessageBody(),
+        };
+
+        mail.From.Add(new MailboxAddress(_options.FromName, _options.FromAddress));
+        mail.To.Add(MailboxAddress.Parse(message.To));
+
+        return mail;
+    }
 }
