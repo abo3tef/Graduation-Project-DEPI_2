@@ -71,7 +71,7 @@ export function HomeLanding() {
             <motion.h1 className="my-5 max-w-[620px] text-4xl font-black leading-[1.15] tracking-[-.04em] sm:text-6xl" variants={slideUp}>{t('title')}</motion.h1>
             <motion.p className="max-w-[550px] text-sm leading-8 text-muted sm:text-base" variants={slideUp}>{t('description')}</motion.p>
             <motion.div className="mt-7 flex flex-wrap gap-3" variants={slideUp}>
-              <Link href="/#contact" className="inline-flex min-h-12 items-center justify-center gap-2 rounded-xl bg-brand px-6 text-xs font-extrabold text-[#06211f] shadow-[0_12px_30px_#2dd4bf2d] transition hover:-translate-y-1 hover:bg-[#78f3dc]">{t('primaryCta')} <Arrow className="size-4" /></Link>
+              <Link href="/register" className="inline-flex min-h-12 items-center justify-center gap-2 rounded-xl bg-brand px-6 text-xs font-extrabold text-[#06211f] shadow-[0_12px_30px_#2dd4bf2d] transition hover:-translate-y-1 hover:bg-[#78f3dc]">{t('primaryCta')} <Arrow className="size-4" /></Link>
               <Link href="/#howItWorks" className="inline-flex min-h-12 items-center justify-center rounded-xl border border-border px-6 text-xs font-extrabold transition hover:-translate-y-1 hover:border-brand hover:text-brand">{t('secondaryCta')}</Link>
             </motion.div>
             <motion.div className="mt-6 flex items-center gap-2.5 text-[11px] text-muted" variants={fadeIn}><span className="flex" dir="ltr"><i className="grid size-6 place-items-center rounded-full border-2 border-background bg-[#f1c7a6] text-[10px] not-italic text-[#07111f]">د</i><i className="-ml-1 grid size-6 place-items-center rounded-full border-2 border-background bg-[#b4e6df] text-[10px] not-italic text-[#07111f]">ط</i><i className="-ml-1 grid size-6 place-items-center rounded-full border-2 border-background bg-[#b9d1ef] text-[10px] not-italic text-[#07111f]">م</i></span>{t('proof')}</motion.div>
@@ -125,7 +125,7 @@ export function HomeLanding() {
           )}
         </section>
 
-        <section className="mx-auto mb-24 w-[min(920px,calc(100%-40px))] rounded-3xl border border-brand/20 bg-gradient-to-br from-[#123f48] to-[#0d2539] px-5 py-14 text-center"><span className="text-xs font-extrabold text-brand">{t('ctaEyebrow')}</span><h2 className="my-3 text-3xl font-black sm:text-4xl">{t('ctaTitle')}</h2><p className="mx-auto mb-6 max-w-[520px] text-sm leading-8 text-muted">{t('ctaDescription')}</p><Link href="/#contact" className="inline-flex min-h-12 items-center justify-center gap-2 rounded-xl bg-brand px-6 text-xs font-extrabold text-[#06211f] transition hover:-translate-y-1 hover:bg-[#78f3dc]">{t('primaryCta')} <Arrow className="size-4" /></Link></section>
+        <section className="mx-auto mb-24 w-[min(920px,calc(100%-40px))] rounded-3xl border border-brand/20 bg-gradient-to-br from-[#123f48] to-[#0d2539] px-5 py-14 text-center"><span className="text-xs font-extrabold text-brand">{t('ctaEyebrow')}</span><h2 className="my-3 text-3xl font-black sm:text-4xl">{t('ctaTitle')}</h2><p className="mx-auto mb-6 max-w-[520px] text-sm leading-8 text-muted">{t('ctaDescription')}</p><Link href="/register" className="inline-flex min-h-12 items-center justify-center gap-2 rounded-xl bg-brand px-6 text-xs font-extrabold text-[#06211f] transition hover:-translate-y-1 hover:bg-[#78f3dc]">{t('primaryCta')} <Arrow className="size-4" /></Link></section>
       </main>
     </div>
   );
