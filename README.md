@@ -1,12 +1,13 @@
+![Medilog landing page](docs/assets/medilog-homepage.png)
+
 # Medilog — Smart Medical Records Platform
 
 A web-based, doctor-centric platform for organizing patients' medical records in one
 centralized place, with a chronological medical timeline that makes a patient's complete
 history easier to review.
 
-> **Project status:** architectural foundation only. The infrastructure, tooling, and
-> project structure are ready for development; medical business features are **not**
-> implemented yet. See [Current Implementation Status](#19-current-implementation-status).
+> **Project status:** Phase 1 features are merged; Phase 2 MVP features are under
+> implementation and review. See [`STATE.md`](STATE.md) for the current cycle board.
 
 ---
 
@@ -29,7 +30,7 @@ history easier to review.
 15. [Running the Backend](#15-running-the-backend)
 16. [Environment Configuration](#16-environment-configuration)
 17. [Development Conventions and Architectural Rules](#17-development-conventions-and-architectural-rules)
-18. [Verification Results](#18-verification-results)
+18. [Verification](#18-verification)
 19. [Current Implementation Status](#19-current-implementation-status)
 20. [Future Development Roadmap](#20-future-development-roadmap)
 21. [Source of Truth](#21-source-of-truth)
@@ -417,12 +418,10 @@ backend/
 - Entity configurations are discovered automatically from the Infrastructure assembly via
   `ApplyConfigurationsFromAssembly`, so new `IEntityTypeConfiguration<T>` classes in
   `Persistence/Configurations` are applied without editing the context.
-- The DbContext is registered in `Infrastructure/DependencyInjection.cs`; resolving it
-  requires a provider, and no current code resolves it.
-- `Persistence/Migrations` is prepared but empty.
-- **No provider package is installed** because the BRD does not specify a database.
-  Migrations cannot be generated until a provider is chosen. The exact steps are documented
-  in [`backend/README.md`](backend/README.md#entity-framework-core).
+- The DbContext is registered in `Infrastructure/DependencyInjection.cs`.
+- MySQL is the approved provider; the solution includes EF Core migrations.
+- Database setup and migration instructions are documented in
+  [`backend/README.md`](backend/README.md).
 
 ---
 
@@ -549,31 +548,9 @@ There are currently no business endpoints; the API is a runnable foundation.
 
 ## 16. Environment Configuration
 
-### Frontend
-
-No environment variables are required at this stage. Internationalization uses bundled
-message files. When API integration begins, add the base URL and other configuration to a
-local `.env.local` file (excluded from version control) and document it here.
-
-### Backend
-
-Configuration is loaded from `appsettings.json`, `appsettings.Development.json`,
-environment variables, and user secrets in development.
-
-| Key | Purpose |
-| --- | --- |
-| `ConnectionStrings:DefaultConnection` | Placeholder for the future database connection string. |
-| `Cors:AllowedOrigins` | Origins allowed to call the API. Defaults to `http://localhost:3000`. |
-
-Use `dotnet user-secrets` for credentials:
-
-```bash
-cd backend/src/Medilog.WebAPI
-dotnet user-secrets init
-dotnet user-secrets set "ConnectionStrings:DefaultConnection" "<connection-string>"
-```
-
-Do not commit passwords, connection strings, or API keys.
+Use the tracked environment templates and follow [`docs/CONFIGURATION.md`](docs/CONFIGURATION.md)
+for frontend API configuration, backend secrets, authentication, and optional Stripe Test Mode.
+Never commit credentials, access tokens, patient data, or production secrets.
 
 ---
 
@@ -624,72 +601,47 @@ Do not commit passwords, connection strings, or API keys.
 - Validate input and protect uploaded documents.
 - Use synthetic or fictional patient data during development and demonstration.
 - Do not introduce real patient data into the repository.
+- Authentication, authorization, payments, patient management, medical records, vital signs,
+  timelines, and administration are in the approved Phase 2 delivery scope; consult
+  [`AGENTS.md`](AGENTS.md) and [`STATE.md`](STATE.md) before changing their behavior.
 
 ---
 
-## 18. Verification Results
+## 18. Verification
 
-The foundation was verified in the target environment:
+Run the frontend quality gates from `frontend/`:
 
-| Check | Result |
-| --- | --- |
-| `npm run lint` | Passed |
-| `npm run build` | Passed (Next.js 16.4.5, Turbopack) |
-| `npm run typecheck` | Passed (part of build) |
-| Root redirect | `GET /` → `307` → `/ar` |
-| Arabic render | `lang="ar"`, `dir="rtl"` |
-| English render | `lang="en"`, `dir="ltr"` |
-| `dotnet build Medilog.sln` | Passed, 0 warnings / 0 errors |
-| Backend startup | Succeeded on `http://localhost:5208` |
-| OpenAPI endpoint | Returned `200` in development |
-| Project references | Domain has none; direction enforced as specified |
+```bash
+npm run lint
+npm run typecheck
+npm test
+npm run build
+```
+
+Run the backend quality gates from `backend/`:
+
+```bash
+dotnet restore
+dotnet build Medilog.sln
+dotnet test Medilog.sln
+```
+
+Automated checks do not replace configured MySQL, SMTP, Firebase, or Stripe integration checks.
 
 ---
 
 ## 19. Current Implementation Status
 
-### Implemented — infrastructure and foundation
+### Implemented and in progress
 
-**Repository**
-
-- Separate `frontend/` and `backend/` applications.
-- Root documentation and ignore rules.
-
-**Frontend**
-
-- Next.js 16 App Router project with TypeScript, Tailwind CSS 4, ESLint, and `src/`.
-- `next-intl` locale-based routing with Arabic default, English support, `proxy.ts`, and
-  message files.
-- RTL/LTR direction switching, Cairo font, and a locale switcher.
-- Feature-based folder architecture for all planned modules.
-- React Query provider and centralized client configuration.
-- Zustand global UI store and feature store placeholders.
-- React Toastify container with RTL support and a notification utility.
-- Framer Motion variants and transitions.
-- Shared components, constants, configuration, types, schemas, and API service folders.
-- A technical verification home page (not a business dashboard).
-
-**Backend**
-
-- Four-project .NET 10 Clean Architecture solution with enforced references.
-- Layer-specific dependency injection entry points.
-- Domain base types, folder structure, and feature placeholders.
-- EF Core 10 `DbContext`, configuration discovery, migrations folder, and Design package.
-- Controllers/OpenAPI/CORS/middleware scaffolding.
-- Configuration files for logging, CORS, and a future connection string.
-
-### Not implemented — planned business features
-
-- Authentication, authorization, JWT, and role policies.
-- Doctor, secretary, and administrator management.
-- Patient CRUD and search.
-- Visits, diagnoses, medications, prescriptions, allergies, chronic conditions, vital
-  signs, laboratory results, medical notes, and medical documents.
-- Medical timeline aggregation.
-- Appointment scheduling and overlap validation.
-- API integration from the frontend.
-- Database provider, migrations, and persistence.
-- Automated tests, audit logging, and production hardening.
+- Phase 1 baseline (F1–F5) is merged, including appointments, medical records, payment
+  screens, patient status, and the doctor dashboard.
+- Phase 2 covers authentication, diagnosis deletion, payments, patient management, vital
+  signs, medical timeline, and administration.
+- Backend APIs, frontend routes, and automated tests are present across these feature areas.
+- Individual Phase 2 cycles remain in progress, approved, or in review; use the live
+  cycle board in [`STATE.md`](STATE.md) rather than treating this summary as a completion
+  checklist.
 
 ---
 
@@ -697,39 +649,15 @@ The foundation was verified in the target environment:
 
 The roadmap follows the BRD scope; it is not a commitment to features outside the MVP.
 
-1. **Foundation** — current state: project initialization, architecture, i18n, tooling.
-2. **Identity and access** — doctor authentication, administrator-managed accounts,
-   secretary authentication, role-based authorization, doctor data isolation.
-3. **Patient management** — patient creation, editing, search, profile, and lists with
-   doctor ownership.
-4. **Medical history** — visits, diagnoses, medications/prescriptions, allergies, chronic
-   conditions, vital signs, laboratory results, and medical notes.
-5. **Medical documents** — secure upload, download, and patient association.
-6. **Medical timeline** — chronological aggregation of medical events.
-7. **Appointments** — secretary scheduling, rescheduling, cancellation, status tracking,
-   and overlap validation per doctor.
-8. **Dashboards** — role-specific entry points for doctors, secretaries, and administrators.
-9. **Quality and hardening** — automated tests, validation, audit logging, backups,
-   document storage security, and deployment configuration.
-
-Future business opportunities from the BRD (outside the MVP): AI medical summary,
-intelligent document extraction, medical-history search, health trend analysis, medication
-interaction alerts, controlled record sharing, and clinic management.
+Phase 2 scope and cycle sequencing are defined in [`AGENTS.md`](AGENTS.md) and tracked in
+[`STATE.md`](STATE.md). Do not add roadmap features without the required team approval.
 
 ---
 
 ## 21. Source of Truth
 
-This document is based on the **Smart Medical Records Platform Business Requirements
-Document (Version 1.0)**. The BRD remains the source of truth for business requirements,
-scope, roles, and system behavior.
-
-Where the BRD leaves a technical choice open, this repository uses a documented default:
-
-- **Database provider:** intentionally not selected; EF Core is configured without a
-  provider until the team decides.
-- **Default language:** Arabic.
-- **Locale routing:** locale prefix always present (`/ar`, `/en`).
-- **API style:** ASP.NET Core controllers with OpenAPI.
-
-Any change to these defaults should be recorded here and in the relevant package README.
+Use [`AGENTS.md`](AGENTS.md) for approved scope and engineering decisions,
+[`STATE.md`](STATE.md) for live delivery status, and
+[`docs/PROJECT_OVERVIEW.md`](docs/PROJECT_OVERVIEW.md) for concise product context.
+The current API contracts are under [`backend/docs/api/`](backend/docs/api/); configuration
+guidance is in [`docs/CONFIGURATION.md`](docs/CONFIGURATION.md).

@@ -37,9 +37,8 @@ export function Footer() {
         <div>
           <h3 className="mb-4 mt-1 text-xs text-[#dce8ee]">{t('account')}</h3>
           <div className="flex flex-col gap-2.5 text-[11px] text-[#8da3b4]">
-            <Link href="/#contact" className="transition hover:text-brand">{t('login')}</Link>
-            <Link href="/#contact" className="transition hover:text-brand">{t('register')}</Link>
-            <Link href="/#contact" className="transition hover:text-brand">{t('support')}</Link>
+            <Link href="/login" className="transition hover:text-brand">{t('login')}</Link>
+            <Link href="/register" className="transition hover:text-brand">{t('register')}</Link>
           </div>
         </div>
         <div>
