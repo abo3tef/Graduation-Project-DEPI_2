@@ -345,6 +345,26 @@ public sealed class PaymentServiceTests
     }
 
     [Fact]
+    public async Task Stripe_payment_status_cannot_be_changed_by_the_employee_endpoint()
+    {
+        var scenario = new PaymentScenario();
+        var payment = scenario.Seed(
+            scenario.DoctorA,
+            scenario.PatientA,
+            scenario.AppointmentA,
+            method: PaymentMethod.Stripe);
+
+        var error = await Assert.ThrowsAsync<ConflictException>(
+            () => scenario.Service.UpdateStatusAsync(
+                payment.Id,
+                new UpdatePaymentStatusRequest(PaymentStatus.Paid),
+                None));
+
+        Assert.Equal(DomainErrorCodes.PaymentStripeCheckoutUnavailable, error.Code);
+        Assert.Equal(PaymentStatus.Pending, payment.Status);
+    }
+
+    [Fact]
     public async Task A_payment_outside_the_scope_cannot_be_updated()
     {
         var scenario = new PaymentScenario();

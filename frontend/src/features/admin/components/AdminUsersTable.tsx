@@ -10,6 +10,7 @@ type AdminUsersTableProps = {
   onStatus: (user: AdminUser) => void;
   onRole: (user: AdminUser) => void;
   onAssign: (user: AdminUser) => void;
+  onDelete: (user: AdminUser) => void;
 };
 
 const CELL_CLASS = 'px-4 py-3 align-middle text-sm';
@@ -22,7 +23,8 @@ export function AdminUsersTable({
   currentUserId,
   onStatus,
   onRole,
-  onAssign
+  onAssign,
+  onDelete
 }: AdminUsersTableProps) {
   const t = useTranslations('Admin');
 
@@ -123,6 +125,11 @@ export function AdminUsersTable({
                     {user.role === 'Secretary' ? (
                       <button type="button" className={BUTTON_CLASS} onClick={() => onAssign(user)}>
                         {t('actions.assignDoctors')}
+                      </button>
+                    ) : null}
+                    {user.role !== 'Admin' ? (
+                      <button type="button" className={BUTTON_CLASS} onClick={() => onDelete(user)}>
+                        {t('actions.delete')}
                       </button>
                     ) : null}
                   </div>

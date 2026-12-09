@@ -17,7 +17,9 @@ public sealed record PaymentResponse(
     PaymentMethod Method,
     PaymentStatus Status,
     DateTimeOffset? PaidAt,
-    string? Notes);
+    string? Notes,
+    StripeCheckoutState StripeCheckoutState,
+    DateTimeOffset? StripeCheckoutExpiresAt);
 
 /// <summary>
 /// An appointment in the caller's scope that does not have a payment yet. Used
@@ -30,3 +32,5 @@ public sealed record PayableAppointmentResponse(
     Guid DoctorId,
     DateOnly AppointmentDate,
     TimeOnly StartTime);
+
+public sealed record StripeCheckoutResponse(string CheckoutUrl, DateTimeOffset ExpiresAt);

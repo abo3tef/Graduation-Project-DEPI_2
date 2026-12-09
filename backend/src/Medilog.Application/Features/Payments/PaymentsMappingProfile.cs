@@ -15,14 +15,19 @@ public sealed class PaymentsMappingProfile : Profile
     public PaymentsMappingProfile()
     {
         CreateMap<Payment, PaymentResponse>()
-            .ForCtorParam(
-                nameof(PaymentResponse.PatientName),
-                options => options.MapFrom(source => source.Patient.FullName))
-            .ForCtorParam(
-                nameof(PaymentResponse.AppointmentDate),
-                options => options.MapFrom(source => source.Appointment.AppointmentDate))
-            .ForCtorParam(
-                nameof(PaymentResponse.PaidAt),
-                options => options.MapFrom(source => source.PaidAtUtc));
+            .ConstructUsing(source => new PaymentResponse(
+                source.Id,
+                source.PatientId,
+                source.Patient.FullName,
+                source.DoctorId,
+                source.AppointmentId,
+                source.Appointment.AppointmentDate,
+                source.Amount,
+                source.Method,
+                source.Status,
+                source.PaidAtUtc,
+                source.Notes,
+                source.StripeCheckoutState,
+                source.StripeCheckoutExpiresAtUtc));
     }
 }

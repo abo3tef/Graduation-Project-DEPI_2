@@ -74,7 +74,7 @@ Add and edit `VitalSigns` (blood pressure, temperature, heart rate, weight, and 
 Complete the patient medical-history screen and the `Timeline` (F3) using real visits, medications, and vital signs, with JWT-based authorization.
 
 ### F11 — Admin Dashboard & Full E2E Integration
-Admin screen to manage/activate doctor and secretary accounts and edit roles, plus branch review/merge and final seed data for the demo.
+Admin screen to manage/activate doctor and secretary accounts, edit roles, and delete accounts under the approved D-45 safeguards, plus branch review/merge and final seed data for the demo.
 
 ### 2.2 Phase 2 rules
 
@@ -223,10 +223,9 @@ backend/
   history.
 - Seed only safe, clearly identified development/demo data; never seed real patient data.
 - **EF Core Code First** is the approved approach (Q-10).
-- **Hard delete (D-23):** approved only for correcting an entry by the **owning doctor**,
-  currently: deleting a diagnosis (F4-v2). Any other hard delete (including patient delete in F8)
-  must follow the rule approved in `STATE.md` (Q-17) and must not cascade over medical or
-  financial history. A new hard-delete behavior needs Tech Lead approval before implementation.
+- **Hard delete:** diagnosis correction by the owning doctor follows D-23; patient deletion follows
+  Q-17; Admin deletion of Doctor/Secretary accounts follows D-45. No other hard-delete behavior is
+  allowed without Tech Lead approval, and none may cascade over medical or financial history.
 
 ### 4.4 API Contracts and HTTP
 
@@ -276,7 +275,7 @@ Rules:
 - **No account enumeration:** forgot-password and resend-verification return the same response whether or not the email exists. Login failures use a generic message.
 - **Account state:** inactive or unverified accounts cannot obtain a token (per Q-11).
 - **JWT:** short-lived access token; the claims contract must stay compatible with what Phase 1 authorization already reads and adds `DoctorId` for doctors (Q-14). The server derives role and ownership from the validated token only. No refresh-token flow unless approved (Q-13).
-- **Google Sign-In and registration:** validate the Firebase ID token on the server (signature, issuer, audience, expiry). `POST /api/auth/google` signs in an existing matching account using its stored role. `POST /api/auth/google/register` may create only a Doctor or Secretary selected from the closed allow-list; email and Google verification status come from the validated token, a new account is active/verified and receives a session immediately, and a matching existing account is reused without changing its role or duplicating it. Existing inactive/unverified accounts still follow Q-11. Account creation/linking behavior follows Q-12.
+- **Google Sign-In and registration:** validate the Firebase ID token on the server (signature, issuer, audience, expiry). `POST /api/auth/google` signs in an existing matching account using its stored role. `POST /api/auth/google/register` may create only a Doctor or Secretary selected from the closed allow-list; email and Google verification status come from the validated token, but a new account remains inactive/unverified until Medilog email verification and receives no session before verification (Q-12 addendum, 2026-12-09). A matching existing account is reused without changing its role or duplicating it. Existing inactive/unverified accounts still follow Q-11. Account creation/linking behavior follows Q-12.
 - **Secrets:** SMTP credentials, JWT signing key, and Firebase configuration values are read from environment variables / user-secrets and are never committed. Only non-secret public Firebase web config may be in frontend env files.
 - **Frontend:** a single central place attaches the token to API calls; route guards are UX only. `DevTokenPanel` and any dev-token code must be removed before delivery.
 - **Not in scope:** OTP codes by SMS, multi-factor authentication, patient login, social providers other than Google.
@@ -574,7 +573,7 @@ A task/Cycle is done only when:
 - Frontend: Next.js 16, React 19, TypeScript, `next-intl` (ar RTL / en LTR), **TanStack Query**, **native fetch, no Axios**. (Q-06)
 - Phase 1 (F1–F5) merged; Phase 2 (F6–F11) approved with the owners, branches, and 2-Cycle rule in §2.
 - Full authentication system, email verification (SMTP), password recovery, Google Sign-In and Google registration (Firebase ID token) are in the approved scope. (Q-07, Q-12)
-- **D-23:** hard delete for entry correction by the owning doctor (diagnosis delete).
+- **D-23:** hard delete for entry correction by the owning doctor (diagnosis delete); **D-45:** safeguarded Admin deletion of Doctor/Secretary accounts.
 - Filtering/pagination, FluentValidation, AutoMapper, entity configuration per entity, `plan → build → review → done` workflow.
 
 ### Still requires approval — see `STATE.md` §8 for status and owners

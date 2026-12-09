@@ -1,5 +1,6 @@
 using System.Net;
 using System.Net.Http.Json;
+using System.Text.Json;
 using Medilog.Application.Common.Abstractions;
 using Medilog.Application.Common.Exceptions;
 using Medilog.Domain.Entities;
@@ -163,7 +164,7 @@ public sealed class AuthGoogleApiTests
     }
 
     [Fact]
-    public async Task New_verified_google_doctor_returns_201_and_an_active_session()
+    public async Task New_verified_google_doctor_requires_medilog_email_verification_before_sign_in()
     {
         // Arrange
         var validator = new FakeGoogleTokenValidator
@@ -171,7 +172,8 @@ public sealed class AuthGoogleApiTests
             NextIdentity = new GoogleTokenIdentity("google-subject", "new@medilog.test", true),
         };
 
-        using var factory = CreateFactory(validator);
+        var email = new RecordingEmailService();
+        using var factory = CreateFactory(validator, email);
         using var client = factory.CreateClient();
 
         // Act
@@ -187,16 +189,39 @@ public sealed class AuthGoogleApiTests
         Assert.Equal(HttpStatusCode.Created, response.StatusCode);
 
         var body = await response.ReadJsonAsync();
+        Assert.True(body.GetProperty("created").GetBoolean());
+        Assert.True(body.GetProperty("emailVerificationRequired").GetBoolean());
         Assert.Equal("Doctor", body.GetProperty("user").GetProperty("role").GetString());
-        Assert.False(string.IsNullOrWhiteSpace(body.GetProperty("accessToken").GetString()));
+        Assert.Equal(JsonValueKind.Null, body.GetProperty("session").ValueKind);
+        Assert.Single(email.Messages);
 
         using var scope = factory.Services.CreateScope();
         var dbContext = scope.ServiceProvider.GetRequiredService<MedilogDbContext>();
         var doctor = await dbContext.Doctors.SingleAsync();
         Assert.Equal("new@medilog.test", doctor.Email);
-        Assert.Equal(AccountStatus.Active, doctor.AccountStatus);
-        Assert.NotNull(doctor.EmailVerifiedAtUtc);
+        Assert.Equal(AccountStatus.Inactive, doctor.AccountStatus);
+        Assert.Null(doctor.EmailVerifiedAtUtc);
         Assert.Equal("Cardiology", doctor.Specialization);
+        Assert.Single(await dbContext.AuthTokens.ToListAsync());
+
+        var signInBeforeVerification = await client.PostAsJsonAsync(
+            GoogleUrl,
+            new { idToken = "firebase-token" });
+        Assert.Equal(HttpStatusCode.Forbidden, signInBeforeVerification.StatusCode);
+        Assert.Equal(ErrorCodes.AuthEmailUnverified,
+            (await signInBeforeVerification.ReadJsonAsync()).GetProperty("code").GetString());
+
+        var verification = await client.PostAsJsonAsync(
+            "/api/auth/verify-email",
+            new { token = AuthEmailReader.ReadToken(email.Messages.Single()) });
+        Assert.Equal(HttpStatusCode.NoContent, verification.StatusCode);
+
+        var signInAfterVerification = await client.PostAsJsonAsync(
+            GoogleUrl,
+            new { idToken = "firebase-token" });
+        Assert.Equal(HttpStatusCode.OK, signInAfterVerification.StatusCode);
+        Assert.False(string.IsNullOrWhiteSpace(
+            (await signInAfterVerification.ReadJsonAsync()).GetProperty("accessToken").GetString()));
     }
 
     [Fact]
@@ -231,6 +256,10 @@ public sealed class AuthGoogleApiTests
         // Assert
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         var body = await response.ReadJsonAsync();
+        Assert.False(body.GetProperty("created").GetBoolean());
+        Assert.False(body.GetProperty("emailVerificationRequired").GetBoolean());
+        Assert.False(string.IsNullOrWhiteSpace(
+            body.GetProperty("session").GetProperty("accessToken").GetString()));
         Assert.Equal("Secretary", body.GetProperty("user").GetProperty("role").GetString());
 
         using var scope = factory.Services.CreateScope();
@@ -265,12 +294,19 @@ public sealed class AuthGoogleApiTests
         Assert.Equal(ErrorCodes.ValidationFailed, problem.GetProperty("code").GetString());
     }
 
-    private static WebApiFactory CreateFactory(FakeGoogleTokenValidator validator) =>
+    private static WebApiFactory CreateFactory(
+        FakeGoogleTokenValidator validator,
+        RecordingEmailService? email = null) =>
         new(
             configureTestServices: services =>
             {
                 services.RemoveAll<IGoogleTokenValidator>();
                 services.AddSingleton<IGoogleTokenValidator>(validator);
+                if (email is not null)
+                {
+                    services.RemoveAll<IEmailService>();
+                    services.AddSingleton<IEmailService>(email);
+                }
             });
 
     private static async Task<Doctor> SeedDoctorAsync(

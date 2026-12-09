@@ -54,6 +54,10 @@ internal static class EnumValueConverters
         value => PaymentStatusToLabel(value),
         value => PaymentStatusFromLabel(value));
 
+    public static readonly ValueConverter<StripeCheckoutState, string> StripeCheckoutStateConverter = new(
+        value => StripeCheckoutStateToLabel(value),
+        value => StripeCheckoutStateFromLabel(value));
+
     private static string AccountStatusToLabel(AccountStatus value) => value switch
     {
         AccountStatus.Active => "Active",
@@ -212,6 +216,7 @@ internal static class EnumValueConverters
     {
         PaymentMethod.Cash => "Cash",
         PaymentMethod.Card => "Card",
+        PaymentMethod.Stripe => "Stripe",
         _ => throw new ArgumentOutOfRangeException(nameof(value), value, "Unknown payment method.")
     };
 
@@ -219,7 +224,30 @@ internal static class EnumValueConverters
     {
         "Cash" => PaymentMethod.Cash,
         "Card" => PaymentMethod.Card,
+        "Stripe" => PaymentMethod.Stripe,
         _ => throw new ArgumentOutOfRangeException(nameof(value), value, "Unknown payment method.")
+    };
+
+    private static string StripeCheckoutStateToLabel(StripeCheckoutState value) => value switch
+    {
+        StripeCheckoutState.NotCreated => "NotCreated",
+        StripeCheckoutState.Creating => "Creating",
+        StripeCheckoutState.Open => "Open",
+        StripeCheckoutState.Failed => "Failed",
+        StripeCheckoutState.Expired => "Expired",
+        StripeCheckoutState.Completed => "Completed",
+        _ => throw new ArgumentOutOfRangeException(nameof(value), value, "Unknown Stripe checkout state.")
+    };
+
+    private static StripeCheckoutState StripeCheckoutStateFromLabel(string value) => value switch
+    {
+        "NotCreated" => StripeCheckoutState.NotCreated,
+        "Creating" => StripeCheckoutState.Creating,
+        "Open" => StripeCheckoutState.Open,
+        "Failed" => StripeCheckoutState.Failed,
+        "Expired" => StripeCheckoutState.Expired,
+        "Completed" => StripeCheckoutState.Completed,
+        _ => throw new ArgumentOutOfRangeException(nameof(value), value, "Unknown Stripe checkout state.")
     };
 
     private static string PaymentStatusToLabel(PaymentStatus value) => value switch

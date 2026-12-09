@@ -9,6 +9,7 @@ using Medilog.Infrastructure.Persistence.Context;
 using Medilog.Infrastructure.Persistence.MedicalRecords;
 using Medilog.Infrastructure.Persistence.Payments;
 using Medilog.Infrastructure.Persistence.Seed;
+using Medilog.Infrastructure.Payments;
 using Medilog.Infrastructure.Security;
 using Medilog.Infrastructure.Time;
 using Microsoft.EntityFrameworkCore;
@@ -64,6 +65,9 @@ public static class DependencyInjection
         services.AddScoped<IAdminAccountTransition, AdminAccountTransition>();
         services.AddScoped<IMedicalRecordStore, MedicalRecordStore>();
         services.AddScoped<IPaymentStore, PaymentStore>();
+        services.AddSingleton(provider =>
+            StripeOptions.FromConfiguration(provider.GetRequiredService<IConfiguration>()));
+        services.AddSingleton<IStripeCheckoutGateway, StripeCheckoutGateway>();
         services.TryAddSingleton(TimeProvider.System);
         services.AddSingleton<IClinicClock, ClinicClock>();
 

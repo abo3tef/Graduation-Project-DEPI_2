@@ -10,7 +10,10 @@ import {
   usePaymentErrorMessage
 } from '../hooks/usePayments';
 import {mapPaymentFieldErrors} from '../services/payment-errors';
-import {isPaymentPartiallyRecordedError} from '../services/payments.service';
+import {
+  isPaymentPartiallyRecordedError,
+  isStripeCheckoutPartiallyCreatedError
+} from '../services/payments.service';
 import {
   PAYMENT_AMOUNT_MAX,
   PAYMENT_AMOUNT_MIN,
@@ -20,10 +23,12 @@ import {
   isPaymentMethod,
   type CreatePaymentFormErrors,
   type CreatePaymentInput,
+  type CreatePaymentResult,
   type PaymentAppointmentOption,
   type PaymentFormErrorKey,
   type PaymentFormField,
-  type PaymentMethod
+  type PaymentMethod,
+  type StripeCheckoutLink
 } from '../types/payment.types';
 import {formatDate, formatTime, parseAmountInput} from '../utils/formatters';
 import {hasFormErrors, validatePaymentForm} from '../utils/payment-rules';
@@ -45,7 +50,7 @@ const SECONDARY_BUTTON_CLASSES =
 type SubmitPayment = (
   input: CreatePaymentInput,
   handlers: {
-    onSuccess: () => void;
+    onSuccess: (result: CreatePaymentResult) => void;
     onError: (error: unknown) => void;
   }
 ) => void;
@@ -58,18 +63,20 @@ type PaymentFormFieldsProps = {
   isBusy: boolean;
   submit: SubmitPayment;
   onClose: () => void;
+  onCheckoutLink: (link: StripeCheckoutLink) => void;
 };
 
 type PaymentFormDialogProps = {
   open: boolean;
   onClose: () => void;
+  onCheckoutLink: (link: StripeCheckoutLink) => void;
 };
 
 /**
  * Records a payment against a payable appointment. The form fields are mounted
  * only while the dialog is open, so every opening starts with a clean form.
  */
-export function PaymentFormDialog({open, onClose}: PaymentFormDialogProps) {
+export function PaymentFormDialog({open, onClose, onCheckoutLink}: PaymentFormDialogProps) {
   const t = useTranslations('Payments.form');
   const tActions = useTranslations('Payments.actions');
   const payable = usePayableAppointments(open);
@@ -93,6 +100,7 @@ export function PaymentFormDialog({open, onClose}: PaymentFormDialogProps) {
           isBusy={mutation.isPending}
           submit={mutation.mutate}
           onClose={onClose}
+          onCheckoutLink={onCheckoutLink}
         />
       ) : null}
     </DialogShell>
@@ -106,7 +114,8 @@ function PaymentFormFields({
   onRetry,
   isBusy,
   submit,
-  onClose
+  onClose,
+  onCheckoutLink
 }: PaymentFormFieldsProps) {
   const t = useTranslations('Payments.form');
   const tMethod = useTranslations('Payments.method');
@@ -192,14 +201,22 @@ function PaymentFormFields({
         appointmentId: selectedAppointmentId,
         amount: parsedAmount,
         method,
+        checkoutLocale: locale,
         notes,
-        recordAsPaid
+        recordAsPaid: method !== 'stripe' && recordAsPaid
       },
       {
-        onSuccess: onClose,
+        onSuccess: (result) => {
+          onClose();
+          if (result.checkoutLink) {
+            onCheckoutLink(result.checkoutLink);
+          }
+        },
         onError: (error) => {
-          // The payment exists as `Pending`; the hook already warned the user.
-          if (isPaymentPartiallyRecordedError(error)) {
+          if (
+            isPaymentPartiallyRecordedError(error) ||
+            isStripeCheckoutPartiallyCreatedError(error)
+          ) {
             onClose();
             return;
           }
@@ -335,6 +352,9 @@ function PaymentFormFields({
 
             if (isPaymentMethod(value)) {
               setMethod(value);
+              if (value === 'stripe') {
+                setRecordAsPaid(false);
+              }
               clearError('method');
             }
           }}
@@ -382,21 +402,27 @@ function PaymentFormFields({
         ) : null}
       </div>
 
-      <label className="flex cursor-pointer items-start gap-3 rounded-xl border border-border bg-surface-2/40 p-3">
-        <input
-          type="checkbox"
-          checked={recordAsPaid}
-          onChange={(event) => setRecordAsPaid(event.target.checked)}
-          className="mt-0.5 size-4 accent-brand"
-        />
-        <span className="grid gap-0.5">
-          <span className="flex items-center gap-1.5 text-sm font-semibold text-foreground">
-            <FiCheck aria-hidden="true" className="size-4 text-brand" />
-            {t('recordAsPaidLabel')}
+      {method !== 'stripe' ? (
+        <label className="flex cursor-pointer items-start gap-3 rounded-xl border border-border bg-surface-2/40 p-3">
+          <input
+            type="checkbox"
+            checked={recordAsPaid}
+            onChange={(event) => setRecordAsPaid(event.target.checked)}
+            className="mt-0.5 size-4 accent-brand"
+          />
+          <span className="grid gap-0.5">
+            <span className="flex items-center gap-1.5 text-sm font-semibold text-foreground">
+              <FiCheck aria-hidden="true" className="size-4 text-brand" />
+              {t('recordAsPaidLabel')}
+            </span>
+            <span className="text-xs text-muted">{t('recordAsPaidHint')}</span>
           </span>
-          <span className="text-xs text-muted">{t('recordAsPaidHint')}</span>
-        </span>
-      </label>
+        </label>
+      ) : (
+        <p className="rounded-xl border border-border bg-surface-2/40 p-3 text-xs text-muted">
+          {t('stripeHint')}
+        </p>
+      )}
 
       <div className="flex flex-wrap justify-end gap-2 pt-1">
         <button

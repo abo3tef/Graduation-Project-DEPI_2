@@ -7,13 +7,15 @@ import {renderWithIntl, resetSession} from '../test/auth-test-utils';
 import * as firebaseClient from '../google/firebase-client';
 import {RegisterForm} from './RegisterForm';
 
+const router = vi.hoisted(() => ({replace: vi.fn(), push: vi.fn()}));
+
 vi.mock('@/i18n/navigation', () => ({
   Link: ({href, children, ...rest}: ComponentProps<'a'> & {href: string}) => (
     <a href={href} {...rest}>
       {children}
     </a>
   ),
-  useRouter: () => ({replace: vi.fn(), push: vi.fn()}),
+  useRouter: () => router,
   usePathname: () => '/register'
 }));
 
@@ -83,6 +85,8 @@ describe('RegisterForm', () => {
   beforeEach(() => {
     vi.stubEnv('NEXT_PUBLIC_API_BASE_URL', 'http://api.test');
     resetSession();
+    router.replace.mockReset();
+    router.push.mockReset();
   });
 
   afterEach(() => {
@@ -197,8 +201,8 @@ describe('RegisterForm', () => {
       displayName: 'Google Doctor'
     });
     reply({
-      accessToken: 'google-session-token',
-      expiresAtUtc: new Date(Date.now() + 60 * 60 * 1000).toISOString(),
+      created: true,
+      emailVerificationRequired: true,
       user: {
         id: ACCOUNT.id,
         fullName: 'Google Doctor',
@@ -206,7 +210,8 @@ describe('RegisterForm', () => {
         role: 'Doctor',
         doctorId: ACCOUNT.id,
         specialization: 'Cardiology'
-      }
+      },
+      session: null
     }, 201);
     renderWithIntl(<RegisterForm />);
 
@@ -215,7 +220,10 @@ describe('RegisterForm', () => {
     await user.selectOptions(specialization, 'Cardiology');
     await user.click(screen.getByRole('button', {name: 'Create account with Google'}));
 
-    await waitFor(() => expect(getSessionState().status).toBe('authenticated'));
+    await waitFor(() => expect(router.replace).toHaveBeenCalledWith(
+      '/verify-email?email=google.doctor%40example.test'
+    ));
+    expect(getSessionState().status).toBe('anonymous');
 
     const [, init] = (fetch as unknown as {mock: {calls: [string | URL | Request, RequestInit][]}}).mock.calls
       .find(([input]) => {

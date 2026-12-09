@@ -9,7 +9,7 @@ import {useAdminErrorMessage, useAdminUsers} from '../hooks';
 import type {AdminUser, AdminUserFilters} from '../types';
 import {AdminFilters} from './AdminFilters';
 import {AdminUsersTable} from './AdminUsersTable';
-import {AssignmentDialog, RoleDialog, StatusDialog} from './dialogs';
+import {AssignmentDialog, DeleteDialog, RoleDialog, StatusDialog} from './dialogs';
 
 const INITIAL_FILTERS: AdminUserFilters = {
   search: '',
@@ -30,6 +30,7 @@ export function AdminDashboardScreen() {
   const [statusUser, setStatusUser] = useState<AdminUser | null>(null);
   const [roleUser, setRoleUser] = useState<AdminUser | null>(null);
   const [assignmentUser, setAssignmentUser] = useState<AdminUser | null>(null);
+  const [deleteUser, setDeleteUser] = useState<AdminUser | null>(null);
 
   const query = useAdminUsers(filters);
   const users = query.data?.items ?? [];
@@ -157,6 +158,7 @@ export function AdminDashboardScreen() {
             onStatus={setStatusUser}
             onRole={setRoleUser}
             onAssign={setAssignmentUser}
+            onDelete={setDeleteUser}
           />
 
           {query.data ? (
@@ -203,6 +205,11 @@ export function AdminDashboardScreen() {
         key={assignmentUser?.id ?? 'assignment-none'}
         user={assignmentUser}
         onClose={() => setAssignmentUser(null)}
+      />
+      <DeleteDialog
+        key={deleteUser?.id ?? 'delete-none'}
+        user={deleteUser}
+        onClose={() => setDeleteUser(null)}
       />
     </main>
   );

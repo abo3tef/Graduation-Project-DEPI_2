@@ -1,16 +1,22 @@
 'use client';
 
 import {useState} from 'react';
-import {useTranslations} from 'next-intl';
+import {useLocale, useTranslations} from 'next-intl';
 import {FiPlus} from 'react-icons/fi';
+import {notify} from '@/lib/utils/toast';
 import {usePaymentFilters} from '../hooks/usePaymentFilters';
-import {usePaymentErrorMessage, usePayments} from '../hooks/usePayments';
-import type {Payment} from '../types/payment.types';
+import {
+  useCreateStripeCheckoutSession,
+  usePaymentErrorMessage,
+  usePayments
+} from '../hooks/usePayments';
+import type {Payment, StripeCheckoutLink} from '../types/payment.types';
 import {PaymentFilters} from './PaymentFilters';
 import {PaymentFormDialog} from './PaymentFormDialog';
 import {PaymentsPagination} from './PaymentsPagination';
 import {PaymentStatusDialog} from './PaymentStatusDialog';
 import {PaymentsTable} from './PaymentsTable';
+import {StripeCheckoutLinkDialog} from './StripeCheckoutLinkDialog';
 
 /**
  * Payments screen: real payment list with filters, paging, a create dialog and
@@ -18,11 +24,21 @@ import {PaymentsTable} from './PaymentsTable';
  */
 export function PaymentsPreview() {
   const t = useTranslations('Payments');
+  const locale = useLocale();
   const controller = usePaymentFilters();
   const query = usePayments(controller.filters);
   const getErrorMessage = usePaymentErrorMessage();
+  const checkoutMutation = useCreateStripeCheckoutSession();
   const [isFormOpen, setIsFormOpen] = useState(false);
   const [statusPayment, setStatusPayment] = useState<Payment | null>(null);
+  const [checkoutLink, setCheckoutLink] = useState<StripeCheckoutLink | null>(null);
+
+  function createCheckoutLink(payment: Payment) {
+    checkoutMutation.mutate({paymentId: payment.id, locale}, {
+      onSuccess: setCheckoutLink,
+      onError: (error) => notify.error(getErrorMessage(error))
+    });
+  }
 
   const payments = query.data?.items ?? [];
   const isEmpty = !query.isPending && !query.isError && payments.length === 0;
@@ -109,6 +125,7 @@ export function PaymentsPreview() {
             isFetching={query.isFetching && !query.isPending}
             pageSize={controller.filters.pageSize}
             onChangeStatus={setStatusPayment}
+            onCreateCheckoutLink={createCheckoutLink}
           />
 
           {query.data ? (
@@ -122,7 +139,15 @@ export function PaymentsPreview() {
         </>
       )}
 
-      <PaymentFormDialog open={isFormOpen} onClose={() => setIsFormOpen(false)} />
+      <PaymentFormDialog
+        open={isFormOpen}
+        onClose={() => setIsFormOpen(false)}
+        onCheckoutLink={setCheckoutLink}
+      />
+      <StripeCheckoutLinkDialog
+        link={checkoutLink}
+        onClose={() => setCheckoutLink(null)}
+      />
       <PaymentStatusDialog
         payment={statusPayment}
         onClose={() => setStatusPayment(null)}

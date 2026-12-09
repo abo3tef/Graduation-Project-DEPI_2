@@ -47,6 +47,15 @@ function reply(body: unknown, status = 200): void {
   );
 }
 
+function newRegistrationReply() {
+  return {
+    created: true,
+    emailVerificationRequired: true,
+    user: signInReply().user,
+    session: null
+  };
+}
+
 describe('GoogleSignInButton', () => {
   beforeEach(() => {
     vi.stubEnv('NEXT_PUBLIC_API_BASE_URL', 'http://api.test');
@@ -97,14 +106,14 @@ describe('GoogleSignInButton', () => {
     expect(getSessionState().session?.accessToken).toBe('google-token');
   });
 
-  it('registers a Google account with the selected profile and stores the returned session', async () => {
+  it('registers a Google account and routes to Medilog email verification without a session', async () => {
     const user = userEvent.setup();
     vi.spyOn(firebaseClient, 'isFirebaseConfigured').mockReturnValue(true);
     vi.spyOn(firebaseClient, 'requestGoogleIdentity').mockResolvedValue({
       idToken: 'fake-google-id-token',
       displayName: 'Google User'
     });
-    reply(signInReply(), 201);
+    reply(newRegistrationReply(), 201);
 
     renderWithIntl(
       <GoogleSignInButton
@@ -117,8 +126,12 @@ describe('GoogleSignInButton', () => {
 
     await user.click(screen.getByRole('button', {name: /create account with google/i}));
 
-    await waitFor(() => expect(router.replace).toHaveBeenCalledWith('/dashboard'));
-    expect(getSessionState().status).toBe('authenticated');
+    await waitFor(() =>
+      expect(router.replace).toHaveBeenCalledWith(
+        '/verify-email?email=doctor.google%40medilog.test'
+      )
+    );
+    expect(getSessionState().status).toBe('anonymous');
 
     const calls = (fetch as unknown as {
       mock: {calls: [string | URL | Request, RequestInit][]}
@@ -133,6 +146,37 @@ describe('GoogleSignInButton', () => {
       role: 'Doctor',
       specialization: 'Cardiology'
     });
+  });
+
+  it('signs in when Google registration reuses an existing account', async () => {
+    const user = userEvent.setup();
+    vi.spyOn(firebaseClient, 'isFirebaseConfigured').mockReturnValue(true);
+    vi.spyOn(firebaseClient, 'requestGoogleIdentity').mockResolvedValue({
+      idToken: 'fake-google-id-token',
+      displayName: 'Google User'
+    });
+    const session = signInReply();
+    reply({
+      created: false,
+      emailVerificationRequired: false,
+      user: session.user,
+      session
+    });
+
+    renderWithIntl(
+      <GoogleSignInButton
+        mode="register"
+        fullName="Google User"
+        role="Doctor"
+        specialization="Cardiology"
+      />
+    );
+
+    await user.click(screen.getByRole('button', {name: /create account with google/i}));
+
+    await waitFor(() => expect(router.replace).toHaveBeenCalledWith('/dashboard'));
+    expect(getSessionState().status).toBe('authenticated');
+    expect(getSessionState().session?.accessToken).toBe('google-token');
   });
 
   it('handles cancellation gracefully', async () => {

@@ -91,6 +91,24 @@ internal sealed class FakePaymentStore : IPaymentStore
         return Task.FromResult(payment);
     }
 
+    public Task<Payment?> GetPaymentByStripeSessionIdAsync(
+        string stripeSessionId,
+        CancellationToken cancellationToken) =>
+        Task.FromResult(Payments.FirstOrDefault(payment => payment.StripeCheckoutSessionId == stripeSessionId));
+
+    public List<StripeWebhookEvent> StripeWebhookEvents { get; } = [];
+
+    public Task<bool> HasStripeWebhookEventAsync(string eventId, CancellationToken cancellationToken) =>
+        Task.FromResult(StripeWebhookEvents.Any(webhookEvent => webhookEvent.EventId == eventId));
+
+    public Task AddStripeWebhookEventAsync(
+        StripeWebhookEvent webhookEvent,
+        CancellationToken cancellationToken)
+    {
+        StripeWebhookEvents.Add(webhookEvent);
+        return Task.CompletedTask;
+    }
+
     public Task<PagedResult<PaymentResponse>> ListAsync(
         PaymentListCriteria criteria,
         CancellationToken cancellationToken)
@@ -216,6 +234,8 @@ internal sealed class FakePaymentStore : IPaymentStore
             payment.Method,
             payment.Status,
             payment.PaidAtUtc,
-            payment.Notes);
+            payment.Notes,
+            payment.StripeCheckoutState,
+            payment.StripeCheckoutExpiresAtUtc);
     }
 }

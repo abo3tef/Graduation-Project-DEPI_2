@@ -16,6 +16,8 @@ const PAYMENT = {
   amount: 500.5,
   method: 'Cash',
   status: 'Paid',
+  stripeCheckoutState: 'NotCreated',
+  stripeCheckoutExpiresAt: null,
   paidAt: '2026-11-12T10:00:00+00:00',
   notes: 'First visit'
 };
@@ -36,7 +38,8 @@ describe('readPayment', () => {
     expect(readPayment(PAYMENT)).toEqual({
       ...PAYMENT,
       method: 'cash',
-      status: 'paid'
+      status: 'paid',
+      stripeCheckoutState: 'notCreated'
     });
   });
 
@@ -58,7 +61,8 @@ describe('readPayment', () => {
     'appointmentDate',
     'amount',
     'method',
-    'status'
+    'status',
+    'stripeCheckoutState'
   ])('rejects a missing %s', (field) => {
     invalid(() => readPayment({...PAYMENT, [field]: undefined}));
   });
@@ -67,6 +71,7 @@ describe('readPayment', () => {
     invalid(() => readPayment({...PAYMENT, method: 'cash'}));
     invalid(() => readPayment({...PAYMENT, status: 'paid'}));
     invalid(() => readPayment({...PAYMENT, status: 'Refunded'}));
+    invalid(() => readPayment({...PAYMENT, stripeCheckoutState: 'open'}));
     invalid(() => readPayment({...PAYMENT, amount: '500'}));
     invalid(() => readPayment({...PAYMENT, amount: Number.POSITIVE_INFINITY}));
     invalid(() => readPayment(null));

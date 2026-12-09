@@ -16,6 +16,20 @@ export type SignInResult = {
   readonly user: AuthUser;
 };
 
+export type GoogleRegistrationResult =
+  | {
+      readonly created: true;
+      readonly emailVerificationRequired: true;
+      readonly user: AuthUser;
+      readonly session: null;
+    }
+  | {
+      readonly created: false;
+      readonly emailVerificationRequired: false;
+      readonly user: AuthUser;
+      readonly session: SignInResult;
+    };
+
 /** The account summary `POST /api/auth/register` answers with; it contains no token. */
 export type AccountSummary = {
   readonly id: string;
@@ -129,4 +143,43 @@ export function readAccountSummary(value: unknown): AccountSummary {
     doctorId: optionalText(source.doctorId),
     specialization: optionalText(source.specialization)
   };
+}
+
+export function readGoogleRegistrationResult(value: unknown): GoogleRegistrationResult {
+  const source = record(value);
+  const user = readUser(source.user);
+
+  if (
+    source.created === true &&
+    source.emailVerificationRequired === true &&
+    source.session === null
+  ) {
+    return {
+      created: true,
+      emailVerificationRequired: true,
+      user,
+      session: null
+    };
+  }
+
+  if (
+    source.created === false &&
+    source.emailVerificationRequired === false &&
+    source.session !== null
+  ) {
+    const session = readSignInResult(source.session);
+
+    if (session.user.id !== user.id || session.user.role !== user.role) {
+      fail();
+    }
+
+    return {
+      created: false,
+      emailVerificationRequired: false,
+      user,
+      session
+    };
+  }
+
+  return fail();
 }

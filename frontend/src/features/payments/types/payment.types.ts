@@ -9,8 +9,18 @@ import {DEFAULT_PAGE_SIZE} from '@/types/paging';
 export const PAYMENT_STATUSES = ['pending', 'partial', 'paid'] as const;
 export type PaymentStatus = (typeof PAYMENT_STATUSES)[number];
 
-export const PAYMENT_METHODS = ['cash', 'card'] as const;
+export const PAYMENT_METHODS = ['cash', 'card', 'stripe'] as const;
 export type PaymentMethod = (typeof PAYMENT_METHODS)[number];
+
+export const STRIPE_CHECKOUT_STATES = [
+  'notCreated',
+  'creating',
+  'open',
+  'failed',
+  'expired',
+  'completed'
+] as const;
+export type StripeCheckoutState = (typeof STRIPE_CHECKOUT_STATES)[number];
 
 export function isPaymentStatus(value: unknown): value is PaymentStatus {
   return (PAYMENT_STATUSES as readonly unknown[]).includes(value);
@@ -43,6 +53,8 @@ export type Payment = {
   /** ISO date-time of the moment the payment reached `paid`; null before that. */
   readonly paidAt: string | null;
   readonly notes: string | null;
+  readonly stripeCheckoutState: StripeCheckoutState;
+  readonly stripeCheckoutExpiresAt: string | null;
 };
 
 /** An appointment that can still be billed, for the create form picker. */
@@ -61,12 +73,23 @@ export type CreatePaymentInput = {
   appointmentId: string;
   amount: number;
   method: PaymentMethod;
+  checkoutLocale?: string;
   notes?: string;
   /**
    * The API always creates the payment as `Pending`. When true the service
    * follows the POST with a status call that moves it to `Paid`.
    */
   recordAsPaid?: boolean;
+};
+
+export type StripeCheckoutLink = {
+  readonly checkoutUrl: string;
+  readonly expiresAt: string;
+};
+
+export type CreatePaymentResult = {
+  readonly payment: Payment;
+  readonly checkoutLink?: StripeCheckoutLink;
 };
 
 export type UpdatePaymentStatusInput = {

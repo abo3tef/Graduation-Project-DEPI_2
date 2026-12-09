@@ -16,6 +16,10 @@ export function getAdminErrorKey(error: unknown): string {
       return 'lastAdminProtected';
     case 'admin.role_change_blocked':
       return 'roleChangeBlocked';
+    case 'admin.user_has_related_records':
+      return 'userHasRelatedRecords';
+    case 'admin.user_delete_forbidden':
+      return 'userDeleteForbidden';
     case 'admin.role_change_forbidden':
       return 'roleChangeForbidden';
     case 'admin.self_role_change_forbidden':

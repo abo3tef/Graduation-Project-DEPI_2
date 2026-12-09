@@ -7,13 +7,13 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Medilog.Application.Tests.Auth;
 
-/// <summary>Google registration creates a verified account or reuses the matching active account.</summary>
+/// <summary>Google registration creates an email-pending account or reuses an eligible account.</summary>
 public sealed class GoogleRegistrationTests
 {
     private const string GoogleToken = "firebase-id-token";
 
     [Fact]
-    public async Task New_verified_google_doctor_is_created_active_and_signed_in()
+    public async Task New_verified_google_doctor_requires_medilog_email_verification()
     {
         // Arrange
         using var fixture = new AuthFixture();
@@ -33,21 +33,28 @@ public sealed class GoogleRegistrationTests
 
         // Assert
         Assert.True(result.Created);
-        Assert.Equal(UserRole.Doctor, result.Session.User.Role);
-        Assert.Equal(result.Session.User.Id, result.Session.User.DoctorId);
+        Assert.True(result.EmailVerificationRequired);
+        Assert.Null(result.Session);
+        Assert.Equal(UserRole.Doctor, result.User.Role);
+        Assert.Equal(result.User.Id, result.User.DoctorId);
 
         var doctor = await fixture.DbContext.Doctors.SingleAsync();
         Assert.Equal("doctor@medilog.test", doctor.Email);
         Assert.Equal("Dr Google", doctor.FullName);
         Assert.Equal("Cardiology", doctor.Specialization);
-        Assert.Equal(AccountStatus.Active, doctor.AccountStatus);
-        Assert.Equal(fixture.Clock.GetUtcNow(), doctor.EmailVerifiedAtUtc);
+        Assert.Equal(AccountStatus.Inactive, doctor.AccountStatus);
+        Assert.Null(doctor.EmailVerifiedAtUtc);
         Assert.NotEmpty(doctor.PasswordHash);
-        Assert.Empty(fixture.Email.Messages);
+        Assert.Single(fixture.Email.Messages);
+        Assert.Empty(fixture.TokenIssuer.Calls);
+        var token = await fixture.DbContext.AuthTokens.SingleAsync();
+        Assert.Equal(doctor.Id, token.UserId);
+        Assert.Equal(UserType.Doctor, token.UserType);
+        Assert.Equal(AuthTokenPurpose.EmailVerification, token.Purpose);
     }
 
     [Fact]
-    public async Task New_verified_google_secretary_is_created_without_a_specialization()
+    public async Task New_verified_google_secretary_requires_medilog_email_verification()
     {
         // Arrange
         using var fixture = new AuthFixture();
@@ -67,14 +74,17 @@ public sealed class GoogleRegistrationTests
 
         // Assert
         Assert.True(result.Created);
-        Assert.Equal(UserRole.Secretary, result.Session.User.Role);
-        Assert.Null(result.Session.User.DoctorId);
+        Assert.True(result.EmailVerificationRequired);
+        Assert.Null(result.Session);
+        Assert.Equal(UserRole.Secretary, result.User.Role);
+        Assert.Null(result.User.DoctorId);
 
         var secretary = await fixture.DbContext.Secretaries.SingleAsync();
         Assert.Equal("secretary@medilog.test", secretary.Email);
-        Assert.Equal(AccountStatus.Active, secretary.AccountStatus);
-        Assert.Equal(fixture.Clock.GetUtcNow(), secretary.EmailVerifiedAtUtc);
+        Assert.Equal(AccountStatus.Inactive, secretary.AccountStatus);
+        Assert.Null(secretary.EmailVerifiedAtUtc);
         Assert.Empty(fixture.DbContext.Doctors);
+        Assert.Single(fixture.Email.Messages);
     }
 
     [Fact]
@@ -99,8 +109,11 @@ public sealed class GoogleRegistrationTests
 
         // Assert
         Assert.False(result.Created);
+        Assert.False(result.EmailVerificationRequired);
+        Assert.NotNull(result.Session);
+        Assert.Equal(secretary.Id, result.User.Id);
+        Assert.Equal(UserRole.Secretary, result.User.Role);
         Assert.Equal(secretary.Id, result.Session.User.Id);
-        Assert.Equal(UserRole.Secretary, result.Session.User.Role);
         Assert.Empty(fixture.DbContext.Doctors);
         Assert.Single(fixture.DbContext.Secretaries);
     }

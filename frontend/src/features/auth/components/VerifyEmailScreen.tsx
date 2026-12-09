@@ -16,7 +16,7 @@ type VerifyEmailScreenProps = {
   email?: string | null;
 };
 
-type VerifyStatus = 'missing' | 'verifying' | 'success' | 'failed';
+type VerifyStatus = 'pending' | 'missing' | 'verifying' | 'success' | 'failed';
 
 /**
  * Email-verification screen (FR-01, Q-11). Opening the emailed link verifies the account once on
@@ -28,7 +28,9 @@ export function VerifyEmailScreen({token = null, email: linkedEmail = null}: Ver
   const errorMessages = useTranslations('Auth.errors');
   const {mutate: verifyToken} = useVerifyEmail();
   const resend = useResendVerification();
-  const [status, setStatus] = useState<VerifyStatus>(token ? 'verifying' : 'missing');
+  const [status, setStatus] = useState<VerifyStatus>(
+    token ? 'verifying' : linkedEmail ? 'pending' : 'missing'
+  );
   const [error, setError] = useState<string | null>(null);
   const [email, setEmail] = useState(linkedEmail ?? '');
   const [emailError, setEmailError] = useState<string | null>(null);
@@ -113,6 +115,17 @@ export function VerifyEmailScreen({token = null, email: linkedEmail = null}: Ver
     return (
       <AuthCard title={t('verify.successTitle')} footer={loginLink}>
         <FormAlert tone="success">{t('verify.success')}</FormAlert>
+      </AuthCard>
+    );
+  }
+
+  if (status === 'pending') {
+    return (
+      <AuthCard title={t('verify.pendingTitle')} footer={loginLink}>
+        <FormAlert tone="success">
+          {t('verify.pendingGoogleRegistration', {email: linkedEmail ?? ''})}
+        </FormAlert>
+        {resendForm}
       </AuthCard>
     );
   }

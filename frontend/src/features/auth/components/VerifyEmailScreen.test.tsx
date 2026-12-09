@@ -84,6 +84,20 @@ describe('VerifyEmailScreen', () => {
     expect(calls()).toHaveLength(0);
   });
 
+  it('shows the Google-registration pending state and prefills resend from the address', async () => {
+    installFetch([{status: 204}]);
+    renderWithIntl(<VerifyEmailScreen email="google.user@example.test" />);
+
+    expect(
+      screen.getByText(
+        'Your account is ready. Open the verification link sent to google.user@example.test before signing in.'
+      )
+    ).toBeInTheDocument();
+    expect(screen.getByLabelText('Email')).toHaveValue('google.user@example.test');
+    expect(screen.getByRole('button', {name: 'Send a new link'})).toBeInTheDocument();
+    expect(calls()).toHaveLength(0);
+  });
+
   it('explains a rejected token and keeps the resend form', async () => {
     installFetch([{status: 401, body: {code: 'auth.token_invalid', detail: 'English text'}}]);
     renderWithIntl(<VerifyEmailScreen token="used-token" />);

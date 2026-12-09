@@ -46,6 +46,14 @@ public interface IPaymentStore
     /// </summary>
     Task<Payment?> GetPaymentWithDetailsAsync(Guid paymentId, CancellationToken cancellationToken);
 
+    Task<Payment?> GetPaymentByStripeSessionIdAsync(
+        string stripeSessionId,
+        CancellationToken cancellationToken);
+
+    Task<bool> HasStripeWebhookEventAsync(string eventId, CancellationToken cancellationToken);
+
+    Task AddStripeWebhookEventAsync(StripeWebhookEvent webhookEvent, CancellationToken cancellationToken);
+
     Task<PagedResult<PaymentResponse>> ListAsync(
         PaymentListCriteria criteria,
         CancellationToken cancellationToken);

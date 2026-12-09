@@ -26,10 +26,40 @@ The tracked `appsettings.json` and `appsettings.Development.json` intentionally 
 secret slots. The full authentication, SMTP, Firebase, and seed-account guidance is in
 [`../backend/docs/dev/AUTH_SETUP.md`](../backend/docs/dev/AUTH_SETUP.md).
 
+## Stripe Test Mode
+
+Stripe is optional and accepts **Test Mode only**. Configure these values through environment
+variables or user-secrets; never add Stripe secrets to tracked files:
+
+```powershell
+cd backend
+dotnet user-secrets set "Stripe:SecretKey" "<Stripe test secret key>" --project src/Medilog.WebAPI
+dotnet user-secrets set "Stripe:WebhookSecret" "<Stripe test webhook signing secret>" --project src/Medilog.WebAPI
+dotnet user-secrets set "Stripe:FrontendBaseUrl" "http://localhost:3000" --project src/Medilog.WebAPI
+```
+
+Use an `sk_test_` secret key and a webhook signing secret from a Stripe **test** endpoint. For
+local webhook forwarding, run Stripe CLI in test mode:
+
+```sh
+stripe listen \
+  --forward-to http://localhost:5208/api/payments/stripe/webhook \
+  --events checkout.session.completed,checkout.session.expired,payment_intent.payment_failed
+```
+
+Do not pass Stripe CLI's `--live` option. Copy the `whsec_...` value printed by the CLI into
+`Stripe:WebhookSecret`.
+For a successful demo checkout, use Stripe's `4242 4242 4242 4242` test card with any future
+expiry and CVC; use `4000 0000 0000 0002` to simulate a declined card.
+The payment API reads the amount from the saved payment; the browser never supplies a Checkout
+amount. A successful return URL is informational only—the signed webhook updates the payment.
+
 ## Required safeguards
 
 - Use `Jwt__SigningKey`, never a frontend variable, for the signing key.
 - Use `ConnectionStrings__DefaultConnection` or `MEDILOG_CONNECTION_STRING` for the database.
+- Use only Stripe Test Mode credentials (`sk_test_` and its `whsec_` signing secret); the
+  backend rejects Live Mode secret keys and ignores Live Mode webhook events.
 - Enable SMTP only with `Email__Host`, `Email__UserName`, and `Email__Password` configured.
 - Keep `Seed__Enabled` restricted to development and set a non-empty `Seed__Password`.
 - Rotate any credential that was previously exposed or entered into an untrusted location.

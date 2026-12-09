@@ -157,6 +157,14 @@ public sealed class PaymentService : IPaymentService
             throw new ConflictException("A paid payment cannot be changed.", DomainErrorCodes.PaymentPaidFinal);
         }
 
+        if (payment.HasUnresolvedStripeCheckout &&
+            (payment.Amount != request.Amount!.Value || payment.Method != request.Method!.Value))
+        {
+            throw new ConflictException(
+                "The amount and method cannot change while Stripe Checkout is unresolved.",
+                DomainErrorCodes.PaymentStripeCheckoutActive);
+        }
+
         payment.UpdateDetails(request.Amount!.Value, request.Method!.Value, request.Notes);
 
         await _store.SaveChangesAsync(cancellationToken);
@@ -174,6 +182,13 @@ public sealed class PaymentService : IPaymentService
 
         var payment = await GetModifiablePaymentAsync(paymentId, cancellationToken);
         var newStatus = request.Status!.Value;
+
+        if (payment.Method == PaymentMethod.Stripe)
+        {
+            throw new ConflictException(
+                "Stripe payment status is updated only by a verified Stripe webhook.",
+                DomainErrorCodes.PaymentStripeCheckoutUnavailable);
+        }
 
         // The Application layer owns the HTTP meaning of an invalid transition (409).
         if (!Payment.IsAllowedTransition(payment.Status, newStatus))

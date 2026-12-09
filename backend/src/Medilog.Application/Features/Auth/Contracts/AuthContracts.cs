@@ -84,8 +84,15 @@ public sealed record GoogleRegistrationRequest(
     UserRole Role,
     string? Specialization);
 
-/// <summary>The authentication session and whether Google registration created a new account.</summary>
-public sealed record GoogleRegistrationResult(AuthResponse Session, bool Created);
+/// <summary>
+/// The outcome of Google registration. New accounts require Medilog email verification and have
+/// no session; a verified existing account is returned with its existing-role session.
+/// </summary>
+public sealed record GoogleRegistrationResult(
+    bool Created,
+    bool EmailVerificationRequired,
+    AuthUserResponse User,
+    AuthResponse? Session);
 
 /// <summary>
 /// The account summary returned alongside an access token.

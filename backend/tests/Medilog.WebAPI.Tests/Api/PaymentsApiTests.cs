@@ -677,6 +677,7 @@ public sealed class PaymentsApiTests
         yield return new RouteRequest(HttpMethod.Get, $"{Base}/{id}", null);
         yield return new RouteRequest(HttpMethod.Put, $"{Base}/{id}", JsonContent.Create(paymentBody));
         yield return new RouteRequest(HttpMethod.Put, $"{Base}/{id}/status", JsonContent.Create(statusBody));
+        yield return new RouteRequest(HttpMethod.Post, $"{Base}/{id}/stripe-checkout?locale=en", null);
         yield return new RouteRequest(HttpMethod.Get, $"{Base}/payable-appointments", null);
     }
 

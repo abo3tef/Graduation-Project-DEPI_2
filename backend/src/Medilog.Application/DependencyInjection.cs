@@ -49,6 +49,7 @@ public static class DependencyInjection
 
         // Payment use cases (F7). Requires an ICurrentUser, which the WebAPI host provides.
         services.AddScoped<IPaymentService, PaymentService>();
+        services.AddScoped<IStripePaymentService, StripePaymentService>();
 
         // Patient management use cases (F8). Requires an ICurrentUser, which the WebAPI host provides.
         services.AddScoped<IPatientService, PatientService>();

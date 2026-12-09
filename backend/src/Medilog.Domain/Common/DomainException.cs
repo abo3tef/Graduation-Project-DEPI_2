@@ -53,6 +53,10 @@ public static class DomainErrorCodes
 
     public const string PaymentPaidFinal = "payment.paid_final";
 
+    public const string PaymentStripeCheckoutActive = "payment.stripe_checkout_active";
+
+    public const string PaymentStripeCheckoutUnavailable = "payment.stripe_checkout_unavailable";
+
     public const string PatientOwnerRequired = "patient.owner_required";
 
     public const string PatientInvalidName = "patient.invalid_name";

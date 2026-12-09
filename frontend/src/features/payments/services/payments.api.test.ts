@@ -18,6 +18,8 @@ const PENDING_PAYMENT = {
   amount: 250.5,
   method: 'Card',
   status: 'Pending',
+  stripeCheckoutState: 'NotCreated',
+  stripeCheckoutExpiresAt: null,
   paidAt: null,
   notes: 'First visit'
 };
@@ -117,7 +119,7 @@ describe('createPayment', () => {
   it('creates a pending payment with the PascalCase method and trimmed notes', async () => {
     fetchMock.mockResolvedValue(jsonResponse(201, PENDING_PAYMENT));
 
-    const payment = await createPayment({
+    const result = await createPayment({
       appointmentId: 'apt-1',
       amount: 250.5,
       method: 'card',
@@ -135,7 +137,7 @@ describe('createPayment', () => {
         notes: 'First visit'
       })
     );
-    expect(payment).toMatchObject({status: 'pending', paidAt: null});
+    expect(result.payment).toMatchObject({status: 'pending', paidAt: null});
   });
 
   it('sends null notes for an empty note', async () => {
@@ -147,12 +149,57 @@ describe('createPayment', () => {
     expect(JSON.parse(String(init?.body))).toMatchObject({notes: null});
   });
 
+  it('creates a Stripe Checkout Session without sending an amount or marking paid', async () => {
+    fetchMock
+      .mockResolvedValueOnce(
+        jsonResponse(201, {
+          ...PENDING_PAYMENT,
+          method: 'Stripe'
+        })
+      )
+      .mockResolvedValueOnce(
+        jsonResponse(200, {
+          checkoutUrl: 'https://checkout.stripe.test/session',
+          expiresAt: '2026-11-12T11:00:00+00:00'
+        })
+      );
+
+    const result = await createPayment({
+      appointmentId: 'apt-1',
+      amount: 250.5,
+      method: 'stripe',
+      checkoutLocale: 'ar',
+      recordAsPaid: true
+    });
+
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(fetchMock.mock.calls[0]?.[0]).toBe('http://api.test/api/payments');
+    expect(JSON.parse(String(fetchMock.mock.calls[0]?.[1]?.body))).toMatchObject({
+      amount: 250.5,
+      method: 'Stripe'
+    });
+
+    const [checkoutUrl, checkoutInit] = fetchMock.mock.calls[1] ?? [];
+    expect(checkoutUrl).toBe(
+      'http://api.test/api/payments/pay-1/stripe-checkout?locale=ar'
+    );
+    expect(checkoutInit?.method).toBe('POST');
+    expect(checkoutInit?.body).toBeUndefined();
+    expect(result).toMatchObject({
+      payment: {method: 'stripe', status: 'pending'},
+      checkoutLink: {
+        checkoutUrl: 'https://checkout.stripe.test/session',
+        expiresAt: '2026-11-12T11:00:00+00:00'
+      }
+    });
+  });
+
   it('follows the POST with a status call when recordAsPaid is set', async () => {
     fetchMock
       .mockResolvedValueOnce(jsonResponse(201, PENDING_PAYMENT))
       .mockResolvedValueOnce(jsonResponse(200, PAID_PAYMENT));
 
-    const payment = await createPayment({
+    const result = await createPayment({
       appointmentId: 'apt-1',
       amount: 250.5,
       method: 'card',
@@ -164,7 +211,7 @@ describe('createPayment', () => {
     expect(url).toBe('http://api.test/api/payments/pay-1/status');
     expect(init?.method).toBe('PUT');
     expect(init?.body).toBe(JSON.stringify({status: 'Paid'}));
-    expect(payment).toMatchObject({status: 'paid', paidAt: PAID_PAYMENT.paidAt});
+    expect(result.payment).toMatchObject({status: 'paid', paidAt: PAID_PAYMENT.paidAt});
   });
 
   it('reports a partial failure when the payment was created but not paid', async () => {

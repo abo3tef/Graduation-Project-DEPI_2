@@ -6,6 +6,8 @@ import {FiSearch} from 'react-icons/fi';
 import {
   useAdminDoctorOptions,
   useChangeAdminUserRole,
+  useAdminErrorMessage,
+  useDeleteAdminUser,
   useReplaceSecretaryDoctors,
   useSecretaryDoctors,
   useSetAdminUserStatus
@@ -268,6 +270,54 @@ export function AssignmentDialog({user, onClose}: DialogProps) {
             }}
           >
             {t('dialogs.confirm')}
+          </button>
+        </div>
+      </div>
+    </AdminDialog>
+  );
+}
+
+export function DeleteDialog({user, onClose}: DialogProps) {
+  const t = useTranslations('Admin');
+  const mutation = useDeleteAdminUser();
+  const getErrorMessage = useAdminErrorMessage();
+  const isDoctor = user?.role === 'Doctor';
+  const message = user
+    ? t(isDoctor ? 'dialogs.deleteDoctorMessage' : 'dialogs.deleteSecretaryMessage', {
+        name: user.fullName
+      })
+    : '';
+
+  return (
+    <AdminDialog
+      open={user !== null && user.role !== 'Admin'}
+      onClose={onClose}
+      title={t('dialogs.deleteTitle')}
+      description={message}
+    >
+      <div className="flex flex-col gap-4">
+        {mutation.isError ? (
+          <p role="alert" className="text-sm font-semibold text-danger">
+            {getErrorMessage(mutation.error)}
+          </p>
+        ) : null}
+        <div className="flex flex-wrap justify-end gap-2">
+          <button type="button" className={SECONDARY_BUTTON} onClick={onClose}>
+            {t('dialogs.cancel')}
+          </button>
+          <button
+            type="button"
+            className={PRIMARY_BUTTON}
+            disabled={mutation.isPending || user === null || user.role === 'Admin'}
+            onClick={() => {
+              if (!user || user.role === 'Admin') {
+                return;
+              }
+
+              mutation.mutate(user.id, {onSuccess: onClose});
+            }}
+          >
+            {mutation.isPending ? t('dialogs.deleting') : t('dialogs.deleteConfirm')}
           </button>
         </div>
       </div>

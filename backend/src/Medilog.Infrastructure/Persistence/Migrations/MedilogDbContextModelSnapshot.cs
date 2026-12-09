@@ -808,6 +808,35 @@ namespace Medilog.Infrastructure.Persistence.Migrations
                         .HasColumnType("varchar(20)")
                         .HasColumnName("status");
 
+                    b.Property<DateTime?>("StripeCheckoutExpiresAtUtc")
+                        .HasColumnType("datetime(6)")
+                        .HasColumnName("stripe_checkout_expires_at_utc");
+
+                    b.Property<int>("StripeCheckoutGeneration")
+                        .HasColumnType("int")
+                        .HasColumnName("stripe_checkout_generation");
+
+                    b.Property<string>("StripeCheckoutSessionId")
+                        .HasMaxLength(100)
+                        .HasColumnType("varchar(100)")
+                        .HasColumnName("stripe_checkout_session_id");
+
+                    b.Property<string>("StripeCheckoutState")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("varchar(20)")
+                        .HasColumnName("stripe_checkout_state");
+
+                    b.Property<string>("StripeCheckoutLocale")
+                        .HasMaxLength(2)
+                        .HasColumnType("varchar(2)")
+                        .HasColumnName("stripe_checkout_locale");
+
+                    b.Property<string>("StripePaymentIntentId")
+                        .HasMaxLength(100)
+                        .HasColumnType("varchar(100)")
+                        .HasColumnName("stripe_payment_intent_id");
+
                     b.HasKey("Id");
 
                     b.HasIndex("AppointmentId")
@@ -817,6 +846,10 @@ namespace Medilog.Infrastructure.Persistence.Migrations
                     b.HasIndex("PatientId")
                         .HasDatabaseName("ix_payments_patient_id");
 
+                    b.HasIndex("StripeCheckoutSessionId")
+                        .IsUnique()
+                        .HasDatabaseName("ux_payments_stripe_checkout_session_id");
+
                     b.HasIndex("DoctorId", "PaidAtUtc")
                         .HasDatabaseName("ix_payments_doctor_id_paid_at_utc");
 
@@ -824,9 +857,15 @@ namespace Medilog.Infrastructure.Persistence.Migrations
                         {
                             t.HasCheckConstraint("ck_payments_amount_positive", "`amount` > 0");
 
-                            t.HasCheckConstraint("ck_payments_method", "`method` IN ('Cash', 'Card')");
+                            t.HasCheckConstraint("ck_payments_method", "`method` IN ('Cash', 'Card', 'Stripe')");
 
                             t.HasCheckConstraint("ck_payments_status", "`status` IN ('Pending', 'Partial', 'Paid')");
+
+                            t.HasCheckConstraint("ck_payments_stripe_generation", "`stripe_checkout_generation` >= 0");
+
+                            t.HasCheckConstraint("ck_payments_stripe_checkout_state", "`stripe_checkout_state` IN ('NotCreated', 'Creating', 'Open', 'Failed', 'Expired', 'Completed')");
+
+                            t.HasCheckConstraint("ck_payments_stripe_checkout_locale", "`stripe_checkout_locale` IS NULL OR `stripe_checkout_locale` IN ('ar', 'en')");
                         });
 
                     b.HasAnnotation("MySQL:Collation", "utf8mb4_0900_ai_ci");
@@ -888,6 +927,42 @@ namespace Medilog.Infrastructure.Persistence.Migrations
                         {
                             t.HasCheckConstraint("ck_secretaries_account_status", "`account_status` IN ('Active', 'Inactive')");
                         });
+
+                    b.HasAnnotation("MySQL:Collation", "utf8mb4_0900_ai_ci");
+
+                    MySQLEntityTypeBuilderExtensions.HasCharSet(b, "utf8mb4");
+                });
+
+            modelBuilder.Entity("Medilog.Domain.Entities.StripeWebhookEvent", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("char(36)")
+                        .HasColumnName("id");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("datetime(6)")
+                        .HasColumnName("created_at_utc");
+
+                    b.Property<string>("EventId")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("varchar(100)")
+                        .HasColumnName("event_id");
+
+                    b.Property<string>("EventType")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("varchar(100)")
+                        .HasColumnName("event_type");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("EventId")
+                        .IsUnique()
+                        .HasDatabaseName("ux_stripe_webhook_events_event_id");
+
+                    b.ToTable("stripe_webhook_events", (string)null);
 
                     b.HasAnnotation("MySQL:Collation", "utf8mb4_0900_ai_ci");
 

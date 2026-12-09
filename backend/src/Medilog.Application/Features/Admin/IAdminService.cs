@@ -25,6 +25,10 @@ public interface IAdminService
         ChangeAdminUserRoleRequest request,
         CancellationToken cancellationToken);
 
+    Task DeleteUserAsync(
+        Guid userId,
+        CancellationToken cancellationToken);
+
     Task<SecretaryDoctorsResponse> GetDoctorsAsync(
         Guid secretaryId,
         CancellationToken cancellationToken);

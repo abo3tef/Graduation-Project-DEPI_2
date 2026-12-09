@@ -113,6 +113,18 @@ public sealed class GlobalExceptionHandler : IExceptionHandler
                 "The service is not configured for this operation.",
                 e.Code,
                 e.Message),
+            ExternalServiceException e => ApiProblem.Create(
+                httpContext,
+                StatusCodes.Status502BadGateway,
+                "An external service could not complete the request.",
+                e.Code,
+                "The payment provider is temporarily unavailable. Try again."),
+            StripeWebhookVerificationException e => ApiProblem.Create(
+                httpContext,
+                StatusCodes.Status400BadRequest,
+                "The webhook could not be verified.",
+                ErrorCodes.PaymentStripeWebhookInvalid,
+                "The Stripe webhook signature is invalid."),
             DomainException e => ApiProblem.Create(
                 httpContext,
                 StatusCodes.Status400BadRequest,

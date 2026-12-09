@@ -303,6 +303,123 @@ public sealed class AdminServiceTests
     }
 
     [Fact]
+    public async Task Doctor_delete_removes_account_tokens_and_assignments_when_no_records_exist()
+    {
+        var (fixture, _) = await NewFixtureAsync();
+        var doctor = AdminTestData.Doctor();
+        var secretary = AdminTestData.Secretary();
+        secretary.Doctors.Add(doctor);
+        var token = new AuthToken
+        {
+            UserId = doctor.Id,
+            UserType = UserType.Doctor,
+            Purpose = AuthTokenPurpose.EmailVerification,
+            TokenHash = "doctor-token-hash",
+            ExpiresAtUtc = DateTimeOffset.UtcNow.AddHours(1),
+        };
+        fixture.DbContext.AddRange(doctor, secretary, token);
+        await fixture.SaveChangesAsync();
+
+        await fixture.Service.DeleteUserAsync(doctor.Id, CancellationToken.None);
+
+        Assert.Null(await fixture.DbContext.Doctors.FindAsync(doctor.Id));
+        Assert.Null(await fixture.DbContext.AuthTokens.FindAsync(token.Id));
+        Assert.NotNull(await fixture.DbContext.Secretaries.FindAsync(secretary.Id));
+        Assert.Empty(secretary.Doctors);
+    }
+
+    [Fact]
+    public async Task Doctor_delete_is_blocked_by_linked_records_without_changing_any_data()
+    {
+        var (fixture, _) = await NewFixtureAsync();
+        var doctor = AdminTestData.Doctor();
+        var patient = AdminTestData.Patient(doctor.Id);
+        var token = new AuthToken
+        {
+            UserId = doctor.Id,
+            UserType = UserType.Doctor,
+            Purpose = AuthTokenPurpose.EmailVerification,
+            TokenHash = "doctor-token-hash",
+            ExpiresAtUtc = DateTimeOffset.UtcNow.AddHours(1),
+        };
+        fixture.DbContext.AddRange(doctor, patient, token);
+        await fixture.SaveChangesAsync();
+
+        var failure = await Assert.ThrowsAsync<ConflictException>(
+            () => fixture.Service.DeleteUserAsync(doctor.Id, CancellationToken.None));
+
+        Assert.Equal(ErrorCodes.AdminUserHasRelatedRecords, failure.Code);
+        Assert.NotNull(await fixture.DbContext.Doctors.FindAsync(doctor.Id));
+        Assert.NotNull(await fixture.DbContext.Patients.FindAsync(patient.Id));
+        Assert.NotNull(await fixture.DbContext.AuthTokens.FindAsync(token.Id));
+    }
+
+    [Fact]
+    public async Task Secretary_delete_removes_account_tokens_and_assignments_but_preserves_history()
+    {
+        var (fixture, _) = await NewFixtureAsync();
+        var doctor = AdminTestData.Doctor();
+        var secretary = AdminTestData.Secretary();
+        var patient = AdminTestData.Patient(doctor.Id);
+        var appointment = new Appointment
+        {
+            PatientId = patient.Id,
+            DoctorId = doctor.Id,
+            CreatedBy = secretary.Id,
+            AppointmentDate = new DateOnly(2030, 1, 3),
+            StartTime = new TimeOnly(10, 0),
+            EndTime = new TimeOnly(10, 30),
+            Status = AppointmentStatus.Scheduled,
+        };
+        var payment = Payment.Create(
+            appointment.Id,
+            patient.Id,
+            doctor.Id,
+            secretary.Id,
+            125m,
+            PaymentMethod.Cash,
+            notes: null);
+        var token = new AuthToken
+        {
+            UserId = secretary.Id,
+            UserType = UserType.Secretary,
+            Purpose = AuthTokenPurpose.EmailVerification,
+            TokenHash = "secretary-token-hash",
+            ExpiresAtUtc = DateTimeOffset.UtcNow.AddHours(1),
+        };
+        secretary.Doctors.Add(doctor);
+        fixture.DbContext.AddRange(doctor, secretary, patient, appointment, payment, token);
+        await fixture.SaveChangesAsync();
+
+        await fixture.Service.DeleteUserAsync(secretary.Id, CancellationToken.None);
+
+        Assert.Null(await fixture.DbContext.Secretaries.FindAsync(secretary.Id));
+        Assert.Null(await fixture.DbContext.AuthTokens.FindAsync(token.Id));
+        Assert.NotNull(await fixture.DbContext.Doctors.FindAsync(doctor.Id));
+        Assert.Empty(doctor.Secretaries);
+        Assert.NotNull(await fixture.DbContext.Patients.FindAsync(patient.Id));
+        Assert.Equal(secretary.Id,
+            (await fixture.DbContext.Appointments.FindAsync(appointment.Id))!.CreatedBy);
+        Assert.Equal(secretary.Id,
+            (await fixture.DbContext.Payments.FindAsync(payment.Id))!.CreatedBy);
+    }
+
+    [Fact]
+    public async Task Delete_rejects_admin_targets_and_unknown_users()
+    {
+        var (fixture, admin) = await NewFixtureAsync();
+
+        var adminFailure = await Assert.ThrowsAsync<ForbiddenException>(
+            () => fixture.Service.DeleteUserAsync(admin.Id, CancellationToken.None));
+        var missingFailure = await Assert.ThrowsAsync<NotFoundException>(
+            () => fixture.Service.DeleteUserAsync(Guid.NewGuid(), CancellationToken.None));
+
+        Assert.Equal(ErrorCodes.AdminUserDeleteForbidden, adminFailure.Code);
+        Assert.Equal(ErrorCodes.AdminUserNotFound, missingFailure.Code);
+        Assert.NotNull(await fixture.DbContext.Admins.FindAsync(admin.Id));
+    }
+
+    [Fact]
     public async Task Role_change_protects_admins_self_and_invalid_requests()
     {
         var (fixture, admin) = await NewFixtureAsync();

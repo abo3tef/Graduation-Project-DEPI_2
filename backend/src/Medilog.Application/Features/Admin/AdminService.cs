@@ -200,6 +200,58 @@ public sealed class AdminService : IAdminService
             snapshot.CreatedAtUtc));
     }
 
+    public async Task DeleteUserAsync(Guid userId, CancellationToken cancellationToken)
+    {
+        await RequireAdminAsync(cancellationToken);
+
+        var target = await FindUserAsync(userId, cancellationToken)
+            ?? throw UserNotFound();
+
+        switch (target.Role)
+        {
+            case UserRole.Admin:
+                throw new ForbiddenException(
+                    "Administrator accounts cannot be deleted through this route.",
+                    ErrorCodes.AdminUserDeleteForbidden);
+
+            case UserRole.Doctor:
+                var doctor = await _dbContext.Doctors
+                    .Include(entity => entity.Secretaries)
+                    .FirstAsync(entity => entity.Id == userId, cancellationToken);
+
+                if (await HasDoctorRecordsAsync(userId, cancellationToken))
+                {
+                    throw UserHasRelatedRecords();
+                }
+
+                var doctorTokens = await _dbContext.AuthTokens
+                    .Where(token => token.UserId == userId && token.UserType == UserType.Doctor)
+                    .ToListAsync(cancellationToken);
+                _dbContext.AuthTokens.RemoveRange(doctorTokens);
+                doctor.Secretaries.Clear();
+                _dbContext.Doctors.Remove(doctor);
+                break;
+
+            case UserRole.Secretary:
+                var secretary = await _dbContext.Secretaries
+                    .Include(entity => entity.Doctors)
+                    .FirstAsync(entity => entity.Id == userId, cancellationToken);
+                var secretaryTokens = await _dbContext.AuthTokens
+                    .Where(token => token.UserId == userId && token.UserType == UserType.Secretary)
+                    .ToListAsync(cancellationToken);
+
+                _dbContext.AuthTokens.RemoveRange(secretaryTokens);
+                secretary.Doctors.Clear();
+                _dbContext.Secretaries.Remove(secretary);
+                break;
+
+            default:
+                throw UserNotFound();
+        }
+
+        await _dbContext.SaveChangesAsync(cancellationToken);
+    }
+
     public async Task<SecretaryDoctorsResponse> GetDoctorsAsync(
         Guid secretaryId,
         CancellationToken cancellationToken)
@@ -459,12 +511,7 @@ public sealed class AdminService : IAdminService
         if (account.CurrentRole == UserRole.Doctor)
         {
             var hasDoctorData =
-                await _dbContext.Patients.AnyAsync(entity => entity.DoctorId == id, cancellationToken) ||
-                await _dbContext.MedicalVisits.AnyAsync(entity => entity.DoctorId == id, cancellationToken) ||
-                await _dbContext.MedicalNotes.AnyAsync(entity => entity.DoctorId == id, cancellationToken) ||
-                await _dbContext.MedicalDocuments.AnyAsync(entity => entity.UploadedBy == id, cancellationToken) ||
-                await _dbContext.Appointments.AnyAsync(entity => entity.DoctorId == id, cancellationToken) ||
-                await _dbContext.Payments.AnyAsync(entity => entity.DoctorId == id, cancellationToken) ||
+                await HasDoctorRecordsAsync(id, cancellationToken) ||
                 await _dbContext.Secretaries.AnyAsync(
                     entity => entity.Doctors.Any(doctor => doctor.Id == id), cancellationToken);
 
@@ -491,6 +538,14 @@ public sealed class AdminService : IAdminService
             throw RoleChangeBlocked();
         }
     }
+
+    private async Task<bool> HasDoctorRecordsAsync(Guid doctorId, CancellationToken cancellationToken) =>
+        await _dbContext.Patients.AnyAsync(entity => entity.DoctorId == doctorId, cancellationToken) ||
+        await _dbContext.MedicalVisits.AnyAsync(entity => entity.DoctorId == doctorId, cancellationToken) ||
+        await _dbContext.MedicalNotes.AnyAsync(entity => entity.DoctorId == doctorId, cancellationToken) ||
+        await _dbContext.MedicalDocuments.AnyAsync(entity => entity.UploadedBy == doctorId, cancellationToken) ||
+        await _dbContext.Appointments.AnyAsync(entity => entity.DoctorId == doctorId, cancellationToken) ||
+        await _dbContext.Payments.AnyAsync(entity => entity.DoctorId == doctorId, cancellationToken);
 
     private SecretaryDoctorsResponse ToAssignmentResponse(
         Guid secretaryId,
@@ -539,4 +594,9 @@ public sealed class AdminService : IAdminService
         new(
             "The role change is blocked by data that belongs to the current role.",
             ErrorCodes.AdminRoleChangeBlocked);
+
+    private static ConflictException UserHasRelatedRecords() =>
+        new(
+            "The Doctor has linked clinical or financial records and cannot be deleted.",
+            ErrorCodes.AdminUserHasRelatedRecords);
 }

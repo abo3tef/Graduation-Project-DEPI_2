@@ -149,29 +149,29 @@ public sealed class AuthController : ControllerBase
     }
 
     /// <summary>
-    /// Creates a new Doctor or Secretary with a verified Google identity, or signs in to the
-    /// existing matching account.
+    /// Creates an unverified Doctor or Secretary with a verified Google identity, or signs in to
+    /// the existing matching account.
     /// </summary>
     /// <remarks>
-    /// New accounts return <c>201</c> with an access token because Google has already verified the
-    /// email address. An existing account returns <c>200</c> and keeps its stored role. No Admin
-    /// account can be created through this route.
+    /// New accounts return <c>201</c> without a session and receive a Medilog email-verification
+    /// link. An existing active, verified account returns <c>200</c> and keeps its stored role. No
+    /// Admin account can be created through this route.
     /// </remarks>
     [HttpPost("google/register")]
-    [ProducesResponseType(typeof(AuthResponse), StatusCodes.Status200OK)]
-    [ProducesResponseType(typeof(AuthResponse), StatusCodes.Status201Created)]
+    [ProducesResponseType(typeof(GoogleRegistrationResult), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(GoogleRegistrationResult), StatusCodes.Status201Created)]
     [ProducesResponseType(typeof(ValidationProblemDetails), StatusCodes.Status400BadRequest)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status401Unauthorized)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status403Forbidden)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status503ServiceUnavailable)]
-    public async Task<ActionResult<AuthResponse>> GoogleRegisterAsync(
+    public async Task<ActionResult<GoogleRegistrationResult>> GoogleRegisterAsync(
         [FromBody] GoogleRegistrationRequest request,
         CancellationToken cancellationToken)
     {
         var result = await _authService.RegisterWithGoogleAsync(request, cancellationToken);
 
         return result.Created
-            ? StatusCode(StatusCodes.Status201Created, result.Session)
-            : Ok(result.Session);
+            ? StatusCode(StatusCodes.Status201Created, result)
+            : Ok(result);
     }
 }

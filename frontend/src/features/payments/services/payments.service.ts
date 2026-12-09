@@ -3,9 +3,11 @@ import type {PagedResult} from '@/types/paging';
 import {
   PAYABLE_APPOINTMENTS_LIMIT,
   type CreatePaymentInput,
+  type CreatePaymentResult,
   type Payment,
   type PaymentAppointmentOption,
   type PaymentFilters,
+  type StripeCheckoutLink,
   type UpdatePaymentStatusInput
 } from '../types/payment.types';
 import {toApiPaymentMethod, toApiPaymentStatus} from './payment-enums';
@@ -32,6 +34,24 @@ export class PaymentPartiallyRecordedError extends Error {
     this.payment = payment;
     this.causeError = causeError;
   }
+}
+
+export class StripeCheckoutPartiallyCreatedError extends Error {
+  readonly payment: Payment;
+  readonly causeError: unknown;
+
+  constructor(payment: Payment, causeError: unknown) {
+    super('The payment was recorded but the Stripe Checkout link could not be created.');
+    this.name = 'StripeCheckoutPartiallyCreatedError';
+    this.payment = payment;
+    this.causeError = causeError;
+  }
+}
+
+export function isStripeCheckoutPartiallyCreatedError(
+  error: unknown
+): error is StripeCheckoutPartiallyCreatedError {
+  return error instanceof StripeCheckoutPartiallyCreatedError;
 }
 
 export function isPaymentPartiallyRecordedError(
@@ -87,7 +107,7 @@ export async function listPayableAppointments(
 
 export async function createPayment(
   input: CreatePaymentInput
-): Promise<Payment> {
+): Promise<CreatePaymentResult> {
   const data = await apiRequest<unknown>(BASE_PATH, {
     method: 'POST',
     body: {
@@ -99,15 +119,51 @@ export async function createPayment(
   });
   const created = readPayment(data);
 
+  if (input.method === 'stripe') {
+    try {
+      return {
+        payment: created,
+        checkoutLink: await createStripeCheckoutSession(created.id, input.checkoutLocale)
+      };
+    } catch (error) {
+      throw new StripeCheckoutPartiallyCreatedError(created, error);
+    }
+  }
+
   if (!input.recordAsPaid || created.status === 'paid') {
-    return created;
+    return {payment: created};
   }
 
   try {
-    return await updatePaymentStatus({id: created.id, status: 'paid'});
+    return {payment: await updatePaymentStatus({id: created.id, status: 'paid'})};
   } catch (error) {
     throw new PaymentPartiallyRecordedError(created, error);
   }
+}
+
+export async function createStripeCheckoutSession(
+  paymentId: string,
+  locale = 'en'
+): Promise<StripeCheckoutLink> {
+  const data = await apiRequest<unknown>(
+    `${BASE_PATH}/${encodeURIComponent(paymentId)}/stripe-checkout`,
+    {method: 'POST', query: {locale}}
+  );
+
+  const source =
+    typeof data === 'object' && data !== null && !Array.isArray(data)
+      ? (data as Record<string, unknown>)
+      : null;
+
+  if (
+    source === null ||
+    typeof source.checkoutUrl !== 'string' ||
+    typeof source.expiresAt !== 'string'
+  ) {
+    throw new Error('The server returned an invalid Stripe Checkout response.');
+  }
+
+  return {checkoutUrl: source.checkoutUrl, expiresAt: source.expiresAt};
 }
 
 export async function updatePaymentStatus(

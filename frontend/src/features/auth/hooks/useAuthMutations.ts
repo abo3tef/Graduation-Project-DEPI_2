@@ -66,7 +66,28 @@ export function useGoogleSignIn() {
 }
 
 export function useGoogleRegistration() {
-  return useSignInMutation<GoogleRegistrationInput>(registerWithGoogle);
+  const router = useRouter();
+  const errorMessages = useTranslations('Auth.errors');
+  const toast = useTranslations('Auth.toast');
+
+  return useMutation({
+    mutationFn: (variables: SignInVariables<GoogleRegistrationInput>) =>
+      registerWithGoogle(variables.input),
+    onSuccess: (result, variables) => {
+      if (result.session === null) {
+        notify.success(toast('googleVerificationSent'));
+        router.replace(`/verify-email?email=${encodeURIComponent(result.user.email)}`);
+        return;
+      }
+
+      setSession(result.session);
+      notify.success(toast('signedIn'));
+      router.replace(resolveRedirectTarget(result.session.user.role, variables.next));
+    },
+    onError: (error) => {
+      notify.error(isApiError(error) ? errorMessages(authErrorMessageKey(error)) : errorMessages('unknown'));
+    }
+  });
 }
 
 export function useRegister() {

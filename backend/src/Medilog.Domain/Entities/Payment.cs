@@ -41,6 +41,27 @@ public sealed class Payment : CreatedEntity
 
     public PaymentStatus Status { get; set; }
 
+    public StripeCheckoutState StripeCheckoutState { get; set; } = StripeCheckoutState.NotCreated;
+
+    public string? StripeCheckoutLocale { get; set; }
+
+    public string? StripeCheckoutSessionId { get; set; }
+
+    public string? StripePaymentIntentId { get; set; }
+
+    public DateTimeOffset? StripeCheckoutExpiresAtUtc { get; set; }
+
+    public int StripeCheckoutGeneration { get; set; }
+
+    public bool HasUnresolvedStripeCheckout =>
+        Method == PaymentMethod.Stripe &&
+        (StripeCheckoutState == StripeCheckoutState.Creating ||
+         (StripeCheckoutGeneration > 0 &&
+          StripeCheckoutSessionId is null &&
+          StripeCheckoutState == StripeCheckoutState.Failed) ||
+         (StripeCheckoutSessionId is not null &&
+          StripeCheckoutState is not (StripeCheckoutState.Expired or StripeCheckoutState.Completed)));
+
     /// <summary>
     /// When the payment reached <see cref="PaymentStatus.Paid"/>; <c>null</c> while
     /// the payment is Pending or Partial. Set by the domain, never by a client.
@@ -106,9 +127,154 @@ public sealed class Payment : CreatedEntity
     {
         EnsureNotPaid("updated");
 
+        if (HasUnresolvedStripeCheckout &&
+            (Amount != amount || Method != method))
+        {
+            throw new DomainException(
+                "The amount and method cannot change while Stripe Checkout is unresolved.",
+                DomainErrorCodes.PaymentStripeCheckoutActive);
+        }
+
         Amount = ValidateAmount(amount);
         Method = ValidateMethod(method);
         Notes = NormalizeNotes(notes);
+    }
+
+    public int BeginStripeCheckout(string locale)
+    {
+        if (Method != PaymentMethod.Stripe || Status != PaymentStatus.Pending)
+        {
+            throw new DomainException(
+                "Only a pending Stripe payment can start Checkout.",
+                DomainErrorCodes.PaymentStripeCheckoutUnavailable);
+        }
+
+        StripeCheckoutGeneration = checked(StripeCheckoutGeneration + 1);
+        StripeCheckoutLocale = locale;
+        StripeCheckoutSessionId = null;
+        StripePaymentIntentId = null;
+        StripeCheckoutExpiresAtUtc = null;
+        StripeCheckoutState = StripeCheckoutState.Creating;
+        return StripeCheckoutGeneration;
+    }
+
+    public int RetryStripeCheckoutCreation(string locale)
+    {
+        if (Method != PaymentMethod.Stripe ||
+            Status != PaymentStatus.Pending ||
+            StripeCheckoutGeneration <= 0 ||
+            StripeCheckoutSessionId is not null ||
+            StripeCheckoutState is not (StripeCheckoutState.Creating or StripeCheckoutState.Failed))
+        {
+            throw new DomainException(
+                "Only an unresolved Stripe Checkout creation can be retried.",
+                DomainErrorCodes.PaymentStripeCheckoutUnavailable);
+        }
+
+        StripeCheckoutLocale ??= locale;
+        StripeCheckoutState = StripeCheckoutState.Creating;
+        return StripeCheckoutGeneration;
+    }
+
+    public bool MarkStripeCheckoutCreationFailed(int generation)
+    {
+        if (Method != PaymentMethod.Stripe ||
+            Status != PaymentStatus.Pending ||
+            StripeCheckoutGeneration != generation ||
+            StripeCheckoutState != StripeCheckoutState.Creating ||
+            StripeCheckoutSessionId is not null)
+        {
+            return false;
+        }
+
+        StripeCheckoutState = StripeCheckoutState.Failed;
+        return true;
+    }
+
+    public void SetStripeCheckoutSession(
+        int generation,
+        string sessionId,
+        DateTimeOffset expiresAtUtc)
+    {
+        if (Method != PaymentMethod.Stripe ||
+            Status != PaymentStatus.Pending ||
+            StripeCheckoutGeneration != generation ||
+            StripeCheckoutState != StripeCheckoutState.Creating ||
+            string.IsNullOrWhiteSpace(sessionId))
+        {
+            throw new DomainException(
+                "The Stripe Checkout Session cannot be attached to this payment.",
+                DomainErrorCodes.PaymentStripeCheckoutUnavailable);
+        }
+
+        StripeCheckoutSessionId = sessionId;
+        StripeCheckoutExpiresAtUtc = expiresAtUtc;
+        StripeCheckoutState = StripeCheckoutState.Open;
+    }
+
+    public bool MarkStripeCheckoutExpired(string sessionId)
+    {
+        if (Method != PaymentMethod.Stripe ||
+            Status != PaymentStatus.Pending ||
+            !string.Equals(StripeCheckoutSessionId, sessionId, StringComparison.Ordinal))
+        {
+            return false;
+        }
+
+        StripeCheckoutState = StripeCheckoutState.Expired;
+        return true;
+    }
+
+    public bool MarkStripeCheckoutOpen(
+        int generation,
+        string sessionId,
+        DateTimeOffset expiresAtUtc)
+    {
+        if (Method != PaymentMethod.Stripe ||
+            Status != PaymentStatus.Pending ||
+            StripeCheckoutGeneration != generation ||
+            !string.Equals(StripeCheckoutSessionId, sessionId, StringComparison.Ordinal))
+        {
+            return false;
+        }
+
+        StripeCheckoutExpiresAtUtc = expiresAtUtc;
+        StripeCheckoutState = StripeCheckoutState.Open;
+        return true;
+    }
+
+    public bool MarkStripePaymentFailed(int generation, string? paymentIntentId)
+    {
+        if (Method != PaymentMethod.Stripe ||
+            Status != PaymentStatus.Pending ||
+            StripeCheckoutGeneration != generation)
+        {
+            return false;
+        }
+
+        StripePaymentIntentId = paymentIntentId;
+        StripeCheckoutState = StripeCheckoutState.Failed;
+        return true;
+    }
+
+    public bool MarkStripePaymentPaid(
+        int generation,
+        string sessionId,
+        string? paymentIntentId,
+        DateTimeOffset utcNow)
+    {
+        if (Method != PaymentMethod.Stripe ||
+            Status != PaymentStatus.Pending ||
+            StripeCheckoutGeneration != generation ||
+            !string.Equals(StripeCheckoutSessionId, sessionId, StringComparison.Ordinal))
+        {
+            return false;
+        }
+
+        ChangeStatus(PaymentStatus.Paid, utcNow);
+        StripePaymentIntentId = paymentIntentId;
+        StripeCheckoutState = StripeCheckoutState.Completed;
+        return true;
     }
 
     /// <summary>

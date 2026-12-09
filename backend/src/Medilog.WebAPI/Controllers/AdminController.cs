@@ -64,6 +64,18 @@ public sealed class AdminController : ControllerBase
         CancellationToken cancellationToken) =>
         await _admin.ChangeRoleAsync(id, request, cancellationToken);
 
+    /// <summary>Deletes an eligible Doctor or Secretary account without cascading history (D-45).</summary>
+    [HttpDelete("users/{id:guid}")]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status409Conflict)]
+    public async Task<IActionResult> DeleteUser(Guid id, CancellationToken cancellationToken)
+    {
+        await _admin.DeleteUserAsync(id, cancellationToken);
+
+        return NoContent();
+    }
+
     /// <summary>Returns the doctors currently assigned to one secretary (Q-16).</summary>
     [HttpGet("secretaries/{secretaryId:guid}/doctors")]
     [ProducesResponseType(typeof(SecretaryDoctorsResponse), StatusCodes.Status200OK)]

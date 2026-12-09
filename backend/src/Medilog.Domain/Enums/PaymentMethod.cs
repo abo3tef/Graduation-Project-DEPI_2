@@ -6,5 +6,6 @@ namespace Medilog.Domain.Enums;
 public enum PaymentMethod
 {
     Cash,
-    Card
+    Card,
+    Stripe
 }

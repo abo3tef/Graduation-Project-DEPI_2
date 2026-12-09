@@ -22,6 +22,12 @@ export type PaymentErrorKey =
   | 'invalidMethod'
   | 'notesTooLong'
   | 'missingReference'
+  | 'stripeNotConfigured'
+  | 'stripeTestModeOnly'
+  | 'stripeUnavailable'
+  | 'stripeCheckoutUnavailable'
+  | 'stripeCheckoutActive'
+  | 'stripeConfirmationPending'
   | 'badRequest'
   | 'conflict'
   | 'server'
@@ -42,6 +48,12 @@ const CODE_TO_KEY: Readonly<Record<string, PaymentErrorKey>> = {
   'payment.invalid_method': 'invalidMethod',
   'payment.notes_too_long': 'notesTooLong',
   'payment.missing_reference': 'missingReference',
+  'payment.stripe_not_configured': 'stripeNotConfigured',
+  'payment.stripe_test_mode_only': 'stripeTestModeOnly',
+  'payment.stripe_unavailable': 'stripeUnavailable',
+  'payment.stripe_checkout_unavailable': 'stripeCheckoutUnavailable',
+  'payment.stripe_checkout_active': 'stripeCheckoutActive',
+  'payment.stripe_confirmation_pending': 'stripeConfirmationPending',
   'validation.failed': 'validation',
   'domain.rule_violation': 'badRequest',
   'server.error': 'server'

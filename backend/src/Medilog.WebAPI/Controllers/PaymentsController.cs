@@ -24,10 +24,12 @@ namespace Medilog.WebAPI.Controllers;
 public sealed class PaymentsController : ControllerBase
 {
     private readonly IPaymentService _payments;
+    private readonly IStripePaymentService _stripePayments;
 
-    public PaymentsController(IPaymentService payments)
+    public PaymentsController(IPaymentService payments, IStripePaymentService stripePayments)
     {
         _payments = payments;
+        _stripePayments = stripePayments;
     }
 
     /// <summary>Records the payment of an appointment in the caller's scope.</summary>
@@ -43,6 +45,19 @@ public sealed class PaymentsController : ControllerBase
 
         return CreatedAtAction(nameof(GetById), new { id = payment.Id }, payment);
     }
+
+    /// <summary>Creates or reuses the active Stripe Test Mode Checkout Session for a payment.</summary>
+    [HttpPost("{id:guid}/stripe-checkout")]
+    [ProducesResponseType(typeof(StripeCheckoutResponse), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status409Conflict)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status502BadGateway)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status503ServiceUnavailable)]
+    public async Task<ActionResult<StripeCheckoutResponse>> CreateStripeCheckout(
+        Guid id,
+        [FromQuery] string locale = "en",
+        CancellationToken cancellationToken = default) =>
+        await _stripePayments.CreateCheckoutAsync(id, locale, cancellationToken);
 
     /// <summary>Gets one payment.</summary>
     [HttpGet("{id:guid}")]

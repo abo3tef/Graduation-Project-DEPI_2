@@ -3,13 +3,13 @@
 - **Feature:** F11 — Admin Dashboard & Full E2E Integration
 - **Cycle:** F11-C1 — Admin dashboard backend
 - **Owner:** Abdullah
-- **Status:** Implemented 2026-11-18
+- **Status:** Implemented 2026-11-18; D-45 deletion addendum in progress
 - **Contract decisions:** Q-04 (shared paged list envelope), Q-16 (secretary→doctor assignment),
-  Q-22 (role editing and Admin protection), D-35 (claims contract)
+  Q-22 (role editing and Admin protection), D-35 (claims contract), D-45 (account deletion)
 - **Base route:** `/api/admin`
 - **Implementation:** `backend/src/Medilog.WebAPI/Controllers/AdminController.cs`
 
-This document is the written contract for the five account-administration endpoints. It is
+This document is the written contract for the account-administration endpoints. It is
 intentionally narrow: no user creation, no role assignment to `Admin`, no audit log and no
 frontend behavior are part of F11-C1.
 
@@ -37,9 +37,10 @@ the latter uses `identity.invalid` with status `403`.
 | 3 | `PUT` | `/api/admin/users/{id}/role` | `200 OK` | Doctor↔Secretary transition (Q-22) |
 | 4 | `GET` | `/api/admin/secretaries/{secretaryId}/doctors` | `200 OK` | Current assignment set (Q-16) |
 | 5 | `PUT` | `/api/admin/secretaries/{secretaryId}/doctors` | `200 OK` | Full replacement of the assignment set (Q-16) |
+| 6 | `DELETE` | `/api/admin/users/{id}` | `204 No Content` | Deletes eligible Doctor/Secretary accounts only (D-45) |
 
-`{id}` and `{secretaryId}` are GUID route values. All five responses are direct representations;
-none sets a `Location` header.
+`{id}` and `{secretaryId}` are GUID route values. The `DELETE` route returns an empty `204`
+response; the other routes return direct representations. None sets a `Location` header.
 
 ## 3. Request contracts
 
@@ -97,12 +98,33 @@ Q-22 conflict rules return `409 admin.role_change_blocked` before any data is ch
 | `Doctor` → `Secretary` | Any patient, medical visit, medical note, uploaded medical document, appointment, payment or secretary assignment owned by that doctor; or another `Secretary` account already using that email |
 | `Secretary` → `Doctor` | Any appointment or payment created by that secretary, any doctors assigned to that secretary, or another `Doctor` account already using that email |
 
-### 3.4 Read assignments — `GET /api/admin/secretaries/{secretaryId}/doctors`
+### 3.4 Delete user — `DELETE /api/admin/users/{id}`
+
+No request body. Only Doctor and Secretary accounts may be deleted; targeting an Admin returns
+`403 admin.user_delete_forbidden`. A missing account returns `404 admin.user_not_found`.
+
+Doctor deletion is allowed only if no patient, appointment, medical visit, medical note, uploaded
+medical document or payment references that Doctor. Otherwise the API returns
+`409 admin.user_has_related_records` and changes nothing. Related clinical/financial records are
+never cascaded or deleted.
+
+For either role, deletion removes the account, its one-time authentication tokens and only its
+`doctor_secretaries` assignment rows. Secretary appointments and payments are retained, including
+the historical `created_by` GUID (these columns intentionally have no account foreign key). The
+Doctor guard above prevents deletion of clinical/financial history. The email is released for a
+new registration, which creates a new account and starts email verification again. Access JWTs
+already issued remain valid until their normal expiry (24 hours by default); there is no immediate
+revocation mechanism.
+
+The Development seeder may recreate its demo Doctor/Secretary accounts on a later startup if
+`Seed:Enabled` is true. This behavior is intentionally unchanged (D-45).
+
+### 3.5 Read assignments — `GET /api/admin/secretaries/{secretaryId}/doctors`
 
 Returns the complete doctor set for one secretary. Unknown secretary → `404 admin.secretary_not_found`.
 Doctors are ordered by `Email` (ordinal), then `Id`.
 
-### 3.5 Replace assignments — `PUT /api/admin/secretaries/{secretaryId}/doctors`
+### 3.6 Replace assignments — `PUT /api/admin/secretaries/{secretaryId}/doctors`
 
 ```json
 { "doctorIds": ["3f2504e0-4f89-41d3-9a0c-0305e82c3301"] }
@@ -181,11 +203,13 @@ All errors use the shared RFC 7807 `application/problem+json` envelope from
 | `403` | `admin.self_deactivation_forbidden` | Admin tried to deactivate themselves |
 | `403` | `admin.self_role_change_forbidden` | Admin tried to change their own role |
 | `403` | `admin.role_change_forbidden` | Target is an Admin, or `Admin` was requested as the new role |
+| `403` | `admin.user_delete_forbidden` | Target is an Admin; only Doctor/Secretary accounts may be deleted |
 | `404` | `admin.user_not_found` | Target account does not exist |
 | `404` | `admin.secretary_not_found` | Secretary does not exist |
 | `404` | `doctor.not_found` | One of the requested doctors does not exist |
 | `409` | `admin.last_admin_protected` | Deactivating the target would remove the last active Admin |
 | `409` | `admin.role_change_blocked` | Q-22 conflicting data prevents the role transition |
+| `409` | `admin.user_has_related_records` | Doctor has linked records; no deletion occurred |
 
 ## 6. Verification checklist
 
@@ -193,7 +217,7 @@ All errors use the shared RFC 7807 `application/problem+json` envelope from
 - `dotnet test Medilog.sln` — full suite green.
 - Application tests cover list filters/paging/order, status protection, both role directions,
   token migration, assignment uniqueness/bounds and unknown ids.
-- Real-pipeline tests cover 401/403 on all five routes, list metadata and response secrecy,
+- Real-pipeline tests cover 401/403 on all routes, list metadata and response secrecy,
   status→login behavior, stale deactivated-Admin token behavior, role-table move and conflict cases,
   and the effect of assignments on secretary patient and appointment scope.
 - No schema migration was introduced: the existing `admins` and `doctor_secretaries` tables from

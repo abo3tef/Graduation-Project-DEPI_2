@@ -1,4 +1,4 @@
-import {apiRequest, readPagedResult} from '@/lib/api';
+import {apiRequest, apiRequestVoid, readPagedResult} from '@/lib/api';
 import type {PagedResult} from '@/types/paging';
 import {readAdminUser, readSecretaryDoctors} from './readers';
 import type {
@@ -59,6 +59,10 @@ export async function changeAdminUserRole(
   });
 
   return readAdminUser(data);
+}
+
+export async function deleteAdminUser(id: string): Promise<void> {
+  await apiRequestVoid(`${BASE_PATH}/users/${id}`, {method: 'DELETE'});
 }
 
 export async function getSecretaryDoctors(

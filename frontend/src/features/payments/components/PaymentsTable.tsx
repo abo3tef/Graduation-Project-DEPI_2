@@ -29,6 +29,7 @@ type PaymentsTableProps = {
   isFetching?: boolean;
   pageSize: number;
   onChangeStatus: (payment: Payment) => void;
+  onCreateCheckoutLink: (payment: Payment) => void;
 };
 
 export function PaymentsTable({
@@ -36,7 +37,8 @@ export function PaymentsTable({
   isLoading = false,
   isFetching = false,
   pageSize,
-  onChangeStatus
+  onChangeStatus,
+  onCreateCheckoutLink
 }: PaymentsTableProps) {
   const t = useTranslations('Payments');
   const locale = useLocale();
@@ -135,7 +137,16 @@ export function PaymentsTable({
                   {formatDateTime(payment.paidAt, locale)}
                 </td>
                 <td className="px-4 py-3 text-end">
-                  {nextStatuses(payment.status).length > 0 ? (
+                  {payment.method === 'stripe' && payment.status === 'pending' ? (
+                    <button
+                      type="button"
+                      onClick={() => onCreateCheckoutLink(payment)}
+                      aria-label={`${t('actions.paymentLink')} — ${payment.patientName}`}
+                      className={`${ACTION_BUTTON_CLASSES} h-9 px-3 text-xs`}
+                    >
+                      {t('actions.paymentLink')}
+                    </button>
+                  ) : payment.method !== 'stripe' && nextStatuses(payment.status).length > 0 ? (
                     <button
                       type="button"
                       onClick={() => onChangeStatus(payment)}
@@ -199,7 +210,16 @@ export function PaymentsTable({
               </p>
             ) : null}
 
-            {nextStatuses(payment.status).length > 0 ? (
+            {payment.method === 'stripe' && payment.status === 'pending' ? (
+              <button
+                type="button"
+                onClick={() => onCreateCheckoutLink(payment)}
+                aria-label={`${t('actions.paymentLink')} — ${payment.patientName}`}
+                className={`${ACTION_BUTTON_CLASSES} mt-4 h-11 w-full px-4 text-sm`}
+              >
+                {t('actions.paymentLink')}
+              </button>
+            ) : payment.method !== 'stripe' && nextStatuses(payment.status).length > 0 ? (
               <button
                 type="button"
                 onClick={() => onChangeStatus(payment)}

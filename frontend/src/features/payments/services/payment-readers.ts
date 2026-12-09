@@ -7,8 +7,10 @@ import {
 import {
   fromApiPaymentMethod,
   fromApiPaymentStatus,
+  fromApiStripeCheckoutState,
   isApiPaymentMethod,
-  isApiPaymentStatus
+  isApiPaymentStatus,
+  isApiStripeCheckoutState
 } from './payment-enums';
 
 /**
@@ -53,6 +55,10 @@ export function readPayment(value: unknown): Payment {
     amount: amount(source.amount),
     method: isApiPaymentMethod(method) ? fromApiPaymentMethod(method) : fail(),
     status: isApiPaymentStatus(status) ? fromApiPaymentStatus(status) : fail(),
+    stripeCheckoutState: isApiStripeCheckoutState(source.stripeCheckoutState)
+      ? fromApiStripeCheckoutState(source.stripeCheckoutState)
+      : fail(),
+    stripeCheckoutExpiresAt: nullableText(source.stripeCheckoutExpiresAt),
     paidAt: nullableText(source.paidAt),
     notes: nullableText(source.notes)
   };

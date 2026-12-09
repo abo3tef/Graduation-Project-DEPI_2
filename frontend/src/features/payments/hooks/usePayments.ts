@@ -16,11 +16,15 @@ import {
 import {
   createPayment,
   isPaymentPartiallyRecordedError,
+  isStripeCheckoutPartiallyCreatedError,
+  createStripeCheckoutSession,
   listPayableAppointments,
   listPayments,
   updatePaymentStatus
 } from '../services/payments.service';
 import type {PaymentFilters} from '../types/payment.types';
+
+const PAYMENT_REFRESH_INTERVAL_MS = 5_000;
 
 export const paymentKeys = {
   all: ['payments'] as const,
@@ -53,6 +57,13 @@ export function usePayments(filters: PaymentFilters) {
     queryKey: paymentKeys.list(filters),
     queryFn: ({signal}) => listPayments(filters, signal),
     placeholderData: keepPreviousData,
+    refetchInterval: (query) =>
+      query.state.data?.items.some(
+        (payment) => payment.method === 'stripe' && payment.status === 'pending'
+      )
+        ? PAYMENT_REFRESH_INTERVAL_MS
+        : false,
+    refetchOnWindowFocus: 'always',
     retry: retryOnce
   });
 }
@@ -74,18 +85,45 @@ export function useCreatePayment() {
 
   return useMutation({
     mutationFn: createPayment,
-    onSuccess: async (_payment, variables) => {
-      notify.success(t(variables.recordAsPaid ? 'createdPaid' : 'created'));
+    onSuccess: async (_result, variables) => {
+      notify.success(
+        t(
+          variables.method === 'stripe'
+            ? 'stripeLinkCreated'
+            : variables.recordAsPaid
+              ? 'createdPaid'
+              : 'created'
+        )
+      );
       await queryClient.invalidateQueries({queryKey: paymentKeys.all});
     },
     onError: async (error) => {
-      if (isPaymentPartiallyRecordedError(error)) {
-        notify.warning(t('partiallyRecorded'));
+      if (isPaymentPartiallyRecordedError(error) || isStripeCheckoutPartiallyCreatedError(error)) {
+        notify.warning(
+          t(isStripeCheckoutPartiallyCreatedError(error) ? 'stripeLinkFailed' : 'partiallyRecorded')
+        );
         await queryClient.invalidateQueries({queryKey: paymentKeys.all});
         return;
       }
 
       notify.error(getErrorMessage(error));
+    }
+  });
+}
+
+export function useCreateStripeCheckoutSession() {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: ({
+      paymentId,
+      locale
+    }: {
+      paymentId: string;
+      locale: string;
+    }) => createStripeCheckoutSession(paymentId, locale),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({queryKey: paymentKeys.all});
     }
   });
 }

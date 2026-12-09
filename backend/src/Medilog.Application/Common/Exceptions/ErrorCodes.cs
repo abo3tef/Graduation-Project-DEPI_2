@@ -38,6 +38,16 @@ public static class ErrorCodes
 
     public const string PaymentAlreadyExists = "payment.already_exists";
 
+    public const string PaymentStripeNotConfigured = "payment.stripe_not_configured";
+
+    public const string PaymentStripeTestModeOnly = "payment.stripe_test_mode_only";
+
+    public const string PaymentStripeUnavailable = "payment.stripe_unavailable";
+
+    public const string PaymentStripeConfirmationPending = "payment.stripe_confirmation_pending";
+
+    public const string PaymentStripeWebhookInvalid = "payment.stripe_webhook_invalid";
+
     public const string TimeNotInTimeZone = "appointment.time_not_in_time_zone";
 
     public const string ValidationFailed = "validation.failed";
@@ -91,6 +101,12 @@ public static class ErrorCodes
 
     /// <summary>The Doctor↔Secretary transition has conflicting data and is refused (409, Q-22).</summary>
     public const string AdminRoleChangeBlocked = "admin.role_change_blocked";
+
+    /// <summary>An Admin account cannot be deleted through the Doctor/Secretary delete route (403, D-45).</summary>
+    public const string AdminUserDeleteForbidden = "admin.user_delete_forbidden";
+
+    /// <summary>A Doctor with linked clinical or financial records cannot be deleted (409, D-45).</summary>
+    public const string AdminUserHasRelatedRecords = "admin.user_has_related_records";
 
     public const string MethodNotAllowed = "request.method_not_allowed";
 

@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json;
+using Medilog.Application.Common.Abstractions;
 using Medilog.Application.Common.Exceptions;
 using Medilog.Application.Common.Security;
 using Medilog.Domain.Entities;
@@ -11,6 +12,7 @@ using Medilog.Infrastructure.Security;
 using Medilog.WebAPI.Tests.Support;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 
 namespace Medilog.WebAPI.Tests.Api;
 
@@ -298,6 +300,135 @@ public sealed class AdminApiTests
             (await invalid.ReadJsonAsync()).GetProperty("code").GetString());
     }
 
+    [Fact]
+    public async Task Secretary_delete_preserves_history_removes_auth_data_and_allows_reregistration()
+    {
+        var email = new RecordingEmailService();
+        using var factory = new WebApiFactory(
+            configureTestServices: services =>
+            {
+                services.RemoveAll<IEmailService>();
+                services.AddSingleton<IEmailService>(email);
+            });
+        var admin = await SeedAdminAsync(factory);
+        var doctor = await SeedDoctorAsync(factory);
+        var secretary = await SeedSecretaryAsync(factory);
+        var patientId = Guid.NewGuid();
+        var appointment = new Appointment
+        {
+            PatientId = patientId,
+            DoctorId = doctor.Id,
+            CreatedBy = secretary.Id,
+            AppointmentDate = new DateOnly(2030, 1, 3),
+            StartTime = new TimeOnly(10, 0),
+            EndTime = new TimeOnly(10, 30),
+            Status = AppointmentStatus.Scheduled,
+        };
+        var payment = Payment.Create(
+            appointment.Id,
+            patientId,
+            doctor.Id,
+            secretary.Id,
+            125m,
+            PaymentMethod.Cash,
+            notes: null);
+        var pendingToken = new AuthToken
+        {
+            UserId = secretary.Id,
+            UserType = UserType.Secretary,
+            Purpose = AuthTokenPurpose.EmailVerification,
+            TokenHash = "secretary-token-hash",
+            ExpiresAtUtc = DateTimeOffset.UtcNow.AddHours(1),
+        };
+        await factory.SeedAsync(db =>
+        {
+            db.Secretaries.Include(entity => entity.Doctors)
+                .Single(entity => entity.Id == secretary.Id)
+                .Doctors.Add(db.Doctors.Single(entity => entity.Id == doctor.Id));
+            db.Patients.Add(ApiData.Patient(patientId, doctor.Id));
+            db.Appointments.Add(appointment);
+            db.Payments.Add(payment);
+            db.AuthTokens.Add(pendingToken);
+        });
+        using var client = factory.CreateClientFor(admin.Id, Roles.Admin);
+
+        var response = await client.DeleteAsync($"{Base}/users/{secretary.Id}");
+
+        Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
+
+        using (var scope = factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<MedilogDbContext>();
+            Assert.Null(await db.Secretaries.FindAsync(secretary.Id));
+            Assert.Null(await db.AuthTokens.FindAsync(pendingToken.Id));
+            Assert.Equal(secretary.Id,
+                (await db.Appointments.SingleAsync(entity => entity.Id == appointment.Id)).CreatedBy);
+            Assert.Equal(secretary.Id,
+                (await db.Payments.SingleAsync(entity => entity.Id == payment.Id)).CreatedBy);
+            Assert.Empty((await db.Doctors.Include(entity => entity.Secretaries)
+                .SingleAsync(entity => entity.Id == doctor.Id)).Secretaries);
+        }
+
+        using var registrationClient = factory.CreateClient();
+        var registration = await registrationClient.PostAsJsonAsync(
+            "/api/auth/register",
+            new
+            {
+                fullName = "Secretary Re-registered",
+                email = secretary.Email,
+                password = Password,
+                phone = (string?)null,
+                role = "Secretary",
+                specialization = (string?)null,
+            });
+        Assert.Equal(HttpStatusCode.Created, registration.StatusCode);
+        var newAccount = await registration.ReadJsonAsync();
+        Assert.NotEqual(secretary.Id, newAccount.GetProperty("id").GetGuid());
+        Assert.Equal(secretary.Email, newAccount.GetProperty("email").GetString());
+        Assert.Single(email.Messages);
+    }
+
+    [Fact]
+    public async Task Doctor_delete_conflicts_on_history_and_admin_accounts_are_forbidden()
+    {
+        using var factory = new WebApiFactory();
+        var admin = await SeedAdminAsync(factory);
+        var otherAdmin = await SeedAdminAsync(factory);
+        var doctor = await SeedDoctorAsync(factory);
+        var patientId = Guid.NewGuid();
+        var token = new AuthToken
+        {
+            UserId = doctor.Id,
+            UserType = UserType.Doctor,
+            Purpose = AuthTokenPurpose.EmailVerification,
+            TokenHash = "doctor-token-hash",
+            ExpiresAtUtc = DateTimeOffset.UtcNow.AddHours(1),
+        };
+        await factory.SeedAsync(db =>
+        {
+            db.Patients.Add(ApiData.Patient(patientId, doctor.Id));
+            db.AuthTokens.Add(token);
+        });
+        using var client = factory.CreateClientFor(admin.Id, Roles.Admin);
+
+        var blocked = await client.DeleteAsync($"{Base}/users/{doctor.Id}");
+        Assert.Equal(HttpStatusCode.Conflict, blocked.StatusCode);
+        Assert.Equal(ErrorCodes.AdminUserHasRelatedRecords,
+            (await blocked.ReadJsonAsync()).GetProperty("code").GetString());
+
+        var adminDelete = await client.DeleteAsync($"{Base}/users/{otherAdmin.Id}");
+        Assert.Equal(HttpStatusCode.Forbidden, adminDelete.StatusCode);
+        Assert.Equal(ErrorCodes.AdminUserDeleteForbidden,
+            (await adminDelete.ReadJsonAsync()).GetProperty("code").GetString());
+
+        using var scope = factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<MedilogDbContext>();
+        Assert.NotNull(await db.Doctors.FindAsync(doctor.Id));
+        Assert.NotNull(await db.Patients.FindAsync(patientId));
+        Assert.NotNull(await db.AuthTokens.FindAsync(token.Id));
+        Assert.NotNull(await db.Admins.FindAsync(otherAdmin.Id));
+    }
+
     // ------------------------------------------------------------ Q-16 assignments
 
     [Fact]
@@ -402,6 +533,7 @@ public sealed class AdminApiTests
         yield return (HttpMethod.Get, $"{Base}/users", null);
         yield return (HttpMethod.Patch, $"{Base}/users/{id}/status", new { status = "Inactive" });
         yield return (HttpMethod.Put, $"{Base}/users/{id}/role", new { role = "Secretary" });
+        yield return (HttpMethod.Delete, $"{Base}/users/{id}", null);
         yield return (HttpMethod.Get, $"{Base}/secretaries/{id}/doctors", null);
         yield return (HttpMethod.Put, $"{Base}/secretaries/{id}/doctors", new { doctorIds = Array.Empty<Guid>() });
     }

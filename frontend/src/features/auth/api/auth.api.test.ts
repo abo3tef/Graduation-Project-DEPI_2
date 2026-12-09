@@ -35,6 +35,13 @@ const ACCOUNT = {
   specialization: null
 };
 
+const GOOGLE_REGISTRATION = {
+  created: true,
+  emailVerificationRequired: true,
+  user: ACCOUNT,
+  session: null
+};
+
 let calls: Recorded[];
 
 function install(reply: unknown, status = 200): void {
@@ -163,15 +170,19 @@ describe('auth api', () => {
   });
 
   it('creates a Google account with the selected role and specialization', async () => {
-    install(SIGN_IN, 201);
+    install(GOOGLE_REGISTRATION, 201);
 
-    await registerWithGoogle({
+    const result = await registerWithGoogle({
       idToken: 'firebase-id-token',
       fullName: '  Dr Google  ',
       role: 'Doctor',
       specialization: ' Cardiology '
     });
 
+    expect(result.created).toBe(true);
+    expect(result.emailVerificationRequired).toBe(true);
+    expect(result.session).toBeNull();
+    expect(result.user.email).toBe(ACCOUNT.email);
     expect(calls[0]).toEqual({
       method: 'POST',
       path: '/api/auth/google/register',
@@ -182,6 +193,25 @@ describe('auth api', () => {
         specialization: 'Cardiology'
       }
     });
+  });
+
+  it('accepts a session only when Google registration reuses an existing account', async () => {
+    install({
+      created: false,
+      emailVerificationRequired: false,
+      user: SIGN_IN.user,
+      session: SIGN_IN
+    });
+
+    const result = await registerWithGoogle({
+      idToken: 'firebase-id-token',
+      fullName: 'Existing User',
+      role: 'Secretary',
+      specialization: null
+    });
+
+    expect(result.created).toBe(false);
+    expect(result.session?.user.id).toBe(SIGN_IN.user.id);
   });
 
   it.each([

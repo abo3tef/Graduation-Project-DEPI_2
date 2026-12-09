@@ -93,6 +93,23 @@ internal sealed class PaymentStore : IPaymentStore
             .Include(payment => payment.Appointment)
             .FirstOrDefaultAsync(payment => payment.Id == paymentId, cancellationToken);
 
+    public Task<Payment?> GetPaymentByStripeSessionIdAsync(
+        string stripeSessionId,
+        CancellationToken cancellationToken) =>
+        _db.Payments.FirstOrDefaultAsync(
+            payment => payment.StripeCheckoutSessionId == stripeSessionId,
+            cancellationToken);
+
+    public Task<bool> HasStripeWebhookEventAsync(string eventId, CancellationToken cancellationToken) =>
+        _db.StripeWebhookEvents
+            .AsNoTracking()
+            .AnyAsync(webhookEvent => webhookEvent.EventId == eventId, cancellationToken);
+
+    public async Task AddStripeWebhookEventAsync(
+        StripeWebhookEvent webhookEvent,
+        CancellationToken cancellationToken) =>
+        await _db.StripeWebhookEvents.AddAsync(webhookEvent, cancellationToken);
+
     public async Task<PagedResult<PaymentResponse>> ListAsync(
         PaymentListCriteria criteria,
         CancellationToken cancellationToken)
@@ -209,6 +226,12 @@ internal sealed class PaymentStore : IPaymentStore
         }
         catch (DbUpdateException exception) when (IsDuplicateKey(exception))
         {
+            if (_db.ChangeTracker.Entries<StripeWebhookEvent>()
+                .Any(entry => entry.State == EntityState.Added))
+            {
+                throw new DuplicateStripeWebhookEventException();
+            }
+
             // The unique index on appointment_id is the final guard against two
             // concurrent creates for the same appointment.
             throw new ConflictException(
@@ -242,5 +265,7 @@ internal sealed class PaymentStore : IPaymentStore
             payment.Method,
             payment.Status,
             payment.PaidAtUtc,
-            payment.Notes));
+            payment.Notes,
+            payment.StripeCheckoutState,
+            payment.StripeCheckoutExpiresAtUtc));
 }

@@ -8,6 +8,7 @@ import {notify} from '@/lib/utils/toast';
 import {DEFAULT_PAGE_SIZE} from '@/types/paging';
 import {
   changeAdminUserRole,
+  deleteAdminUser,
   getSecretaryDoctors,
   listAdminUsers,
   replaceSecretaryDoctors,
@@ -132,6 +133,16 @@ export function useChangeAdminUserRole() {
 
   return useMutation({
     mutationFn: ({id, role}: ChangeAdminRoleVariables) => changeAdminUserRole(id, role),
+    onSuccess: shared.onSuccess,
+    onError: shared.onError
+  });
+}
+
+export function useDeleteAdminUser() {
+  const shared = useAdminMutation('userDeleted');
+
+  return useMutation({
+    mutationFn: (id: string) => deleteAdminUser(id),
     onSuccess: shared.onSuccess,
     onError: shared.onError
   });

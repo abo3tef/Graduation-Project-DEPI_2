@@ -18,7 +18,16 @@ internal sealed class PaymentConfiguration : CreatedEntityConfiguration<Payment>
                 "`status` IN ('Pending', 'Partial', 'Paid')");
             table.HasCheckConstraint(
                 "ck_payments_method",
-                "`method` IN ('Cash', 'Card')");
+                "`method` IN ('Cash', 'Card', 'Stripe')");
+            table.HasCheckConstraint(
+                "ck_payments_stripe_generation",
+                "`stripe_checkout_generation` >= 0");
+            table.HasCheckConstraint(
+                "ck_payments_stripe_checkout_state",
+                "`stripe_checkout_state` IN ('NotCreated', 'Creating', 'Open', 'Failed', 'Expired', 'Completed')");
+            table.HasCheckConstraint(
+                "ck_payments_stripe_checkout_locale",
+                "`stripe_checkout_locale` IS NULL OR `stripe_checkout_locale` IN ('ar', 'en')");
             table.HasCheckConstraint(
                 "ck_payments_amount_positive",
                 "`amount` > 0");
@@ -61,6 +70,33 @@ internal sealed class PaymentConfiguration : CreatedEntityConfiguration<Payment>
             .HasConversion(EnumValueConverters.PaymentStatusConverter)
             .IsRequired();
 
+        builder.Property(entity => entity.StripeCheckoutState)
+            .HasColumnName("stripe_checkout_state")
+            .HasMaxLength(ColumnLengths.EnumLabel)
+            .HasConversion(EnumValueConverters.StripeCheckoutStateConverter)
+            .IsRequired();
+
+        builder.Property(entity => entity.StripeCheckoutLocale)
+            .HasColumnName("stripe_checkout_locale")
+            .HasMaxLength(2);
+
+        builder.Property(entity => entity.StripeCheckoutSessionId)
+            .HasColumnName("stripe_checkout_session_id")
+            .HasMaxLength(100);
+
+        builder.Property(entity => entity.StripePaymentIntentId)
+            .HasColumnName("stripe_payment_intent_id")
+            .HasMaxLength(100);
+
+        builder.Property(entity => entity.StripeCheckoutExpiresAtUtc)
+            .HasColumnName("stripe_checkout_expires_at_utc")
+            .HasColumnType("datetime(6)")
+            .HasConversion(ValueConverters.NullableUtcDateTimeOffsetConverter);
+
+        builder.Property(entity => entity.StripeCheckoutGeneration)
+            .HasColumnName("stripe_checkout_generation")
+            .IsRequired();
+
         builder.Property(entity => entity.PaidAtUtc)
             .HasColumnName("paid_at_utc")
             .HasColumnType("datetime(6)")
@@ -95,6 +131,10 @@ internal sealed class PaymentConfiguration : CreatedEntityConfiguration<Payment>
 
         builder.HasIndex(entity => entity.PatientId)
             .HasDatabaseName("ix_payments_patient_id");
+
+        builder.HasIndex(entity => entity.StripeCheckoutSessionId)
+            .IsUnique()
+            .HasDatabaseName("ux_payments_stripe_checkout_session_id");
 
         builder.HasIndex(entity => new { entity.DoctorId, entity.PaidAtUtc })
             .HasDatabaseName("ix_payments_doctor_id_paid_at_utc");

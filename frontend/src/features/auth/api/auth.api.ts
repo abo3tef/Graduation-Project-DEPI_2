@@ -1,8 +1,10 @@
 import {apiRequest, apiRequestVoid} from '@/lib/api';
 import {
   readAccountSummary,
+  readGoogleRegistrationResult,
   readSignInResult,
   type AccountSummary,
+  type GoogleRegistrationResult,
   type GoogleRegistrationInput,
   type LoginInput,
   type RegisterInput,
@@ -96,7 +98,7 @@ export async function signInWithGoogle(idToken: string): Promise<SignInResult> {
   return readSignInResult(data);
 }
 
-export async function registerWithGoogle(input: GoogleRegistrationInput): Promise<SignInResult> {
+export async function registerWithGoogle(input: GoogleRegistrationInput): Promise<GoogleRegistrationResult> {
   const specialization = input.specialization?.trim() ?? '';
   const data = await apiRequest<unknown>(`${BASE_PATH}/google/register`, {
     method: 'POST',
@@ -108,5 +110,5 @@ export async function registerWithGoogle(input: GoogleRegistrationInput): Promis
     }
   });
 
-  return readSignInResult(data);
+  return readGoogleRegistrationResult(data);
 }

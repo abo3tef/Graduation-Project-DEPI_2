@@ -616,7 +616,8 @@
       "retry": "Try again",
       "clearFilters": "Clear filters",
       "close": "Close",
-      "changeStatus": "Change status"
+      "changeStatus": "Change status",
+      "paymentLink": "Payment link"
     },
     "filters": {
       "label": "Filter payments",
@@ -661,7 +662,8 @@
     },
     "method": {
       "cash": "Cash",
-      "card": "Card"
+      "card": "Card",
+      "stripe": "Online Card"
     },
     "form": {
       "title": "Record payment",
@@ -679,6 +681,7 @@
       "notesCounter": "{count} / {max}",
       "recordAsPaidLabel": "Mark as fully paid now",
       "recordAsPaidHint": "The payment is recorded as pending. Tick this to record it as paid immediately.",
+      "stripeHint": "The payment stays pending until Stripe confirms it. Copy the online payment link and send it to the patient.",
       "submit": "Record payment",
       "errors": {
         "appointmentRequired": "Select an appointment.",
@@ -701,8 +704,26 @@
     "toast": {
       "created": "Payment recorded successfully.",
       "createdPaid": "Payment recorded and marked as paid.",
+      "stripeLinkCreated": "Payment recorded. The online payment link is ready to copy.",
+      "stripeLinkFailed": "Payment was recorded, but the online payment link could not be created. Retry from the payment list.",
       "statusUpdated": "Payment status updated.",
       "partiallyRecorded": "The payment was saved as pending, but marking it paid failed. Review it in the list."
+    },
+    "checkoutLink": {
+      "title": "Online payment link",
+      "description": "Copy this Test Mode link and send it to the patient. The payment remains pending until Stripe verifies it.",
+      "linkLabel": "Online payment link",
+      "expiry": "The link expires automatically. Generate a new link from the payment list if needed.",
+      "copy": "Copy link",
+      "copied": "Link copied.",
+      "copyFailed": "Could not copy automatically. Select and copy the URL manually.",
+      "close": "Close"
+    },
+    "checkoutReturn": {
+      "successTitle": "Payment submitted",
+      "successDescription": "Thank you. The clinic will see the payment as paid after Stripe confirms it.",
+      "cancelTitle": "Payment not completed",
+      "cancelDescription": "No payment was marked as paid. You can reopen the link or contact the clinic."
     },
     "errors": {
       "network": "Could not connect. Check your connection and try again.",
@@ -721,6 +742,12 @@
       "invalidMethod": "The payment method is not valid.",
       "notesTooLong": "The notes are longer than the allowed length.",
       "missingReference": "A required reference is missing.",
+      "stripeNotConfigured": "Stripe Test Mode is not configured on the server.",
+      "stripeTestModeOnly": "Only Stripe Test Mode keys and events are accepted.",
+      "stripeUnavailable": "Stripe could not complete the request. Try again.",
+      "stripeCheckoutUnavailable": "This payment is not available for online card payment.",
+      "stripeCheckoutActive": "You can't change the amount or method while its online payment link is active or still being created.",
+      "stripeConfirmationPending": "Stripe is confirming this payment. The list will update when confirmation arrives.",
       "badRequest": "Some of the data is not valid. Review it and try again.",
       "conflict": "The payment was changed by another user. Reload and try again.",
       "server": "A server error occurred. Please try again later.",
@@ -960,10 +987,10 @@
     },
     "register": {
       "title": "Create your account",
-      "subtitle": "Register as a doctor or secretary. Verify email registrations, or create and enter a verified Google account immediately.",
+      "subtitle": "Register as a doctor or secretary. Verify your email for either registration method before signing in.",
       "roleHint": "Administrator accounts are created by an administrator.",
       "google": "Create account with Google",
-      "googleHint": "Uses the selected role. A verified Google account is created and signed in immediately; an existing account keeps its current role.",
+      "googleHint": "Uses the selected role for a new account. Verify your Medilog email before signing in; an existing account keeps its current role.",
       "googleNameRequired": "Google did not provide a name. Enter your full name above and try again.",
       "googleSpecializationRequired": "Select a specialization before continuing as a doctor.",
       "submit": "Create account",
@@ -977,6 +1004,8 @@
     "verify": {
       "title": "Verifying your email",
       "description": "We are activating your account.",
+      "pendingTitle": "Check your inbox",
+      "pendingGoogleRegistration": "Your account is ready. Open the verification link sent to {email} before signing in.",
       "successTitle": "Email verified",
       "success": "Your email is verified. You can sign in now.",
       "failedTitle": "This link cannot be used",
@@ -1020,6 +1049,7 @@
     "toast": {
       "signedIn": "Welcome back. You are signed in.",
       "accountCreated": "Account created. Check your inbox to verify it.",
+      "googleVerificationSent": "Account created. Verify your email before signing in.",
       "emailVerified": "Email verified successfully.",
       "verificationSent": "A new verification link is on its way.",
       "resetSent": "If an account exists, a reset link is on its way.",
@@ -1334,7 +1364,8 @@
       "activate": "Activate",
       "deactivate": "Deactivate",
       "changeRole": "Change role",
-      "assignDoctors": "Assign doctors"
+      "assignDoctors": "Assign doctors",
+      "delete": "Delete account"
     },
     "dialogs": {
       "statusTitle": "Change account status",
@@ -1349,6 +1380,11 @@
       "selectedLabel": "Selected doctors",
       "noDoctors": "No matching doctors.",
       "confirm": "Confirm",
+      "deleteTitle": "Delete account",
+      "deleteDoctorMessage": "Permanently delete {name}? This is allowed only when the Doctor has no patients, appointments, visits, notes, documents or payments. Clinical and financial records are never deleted.",
+      "deleteSecretaryMessage": "Permanently delete {name}? Their assignments and sign-in tokens will be removed. Existing appointments and payments will remain in the history.",
+      "deleteConfirm": "Delete account",
+      "deleting": "Deleting…",
       "cancel": "Cancel"
     },
     "states": {
@@ -1365,10 +1401,13 @@
       "statusUpdated": "Account status updated.",
       "roleUpdated": "Account role updated.",
       "assignmentsUpdated": "Doctor assignments updated.",
+      "userDeleted": "Account deleted.",
       "error": "The request could not be completed.",
       "selfDeactivationForbidden": "You cannot deactivate your own account.",
       "lastAdminProtected": "The last active administrator cannot be deactivated.",
       "roleChangeBlocked": "This role change is blocked by existing account data.",
+      "userHasRelatedRecords": "This Doctor has linked records and cannot be deleted. No data was changed.",
+      "userDeleteForbidden": "Administrator accounts cannot be deleted here.",
       "roleChangeForbidden": "Administrator accounts cannot change role.",
       "selfRoleChangeForbidden": "You cannot change your own role."
     }

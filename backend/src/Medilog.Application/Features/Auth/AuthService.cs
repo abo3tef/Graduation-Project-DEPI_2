@@ -26,8 +26,8 @@ namespace Medilog.Application.Features.Auth;
 /// unverified account is only revealed to a caller who knows the correct password.
 /// </para>
 /// <para>
-/// Password registrations are inactive and unverified until the emailed link is opened (Q-11).
-/// Google registration treats Firebase's verified email as confirmation for a new account (Q-12).
+/// Password and new Google registrations are inactive and unverified until the Medilog email link
+/// is opened (Q-11, Q-12 addendum).
 /// </para>
 /// </remarks>
 public sealed class AuthService : IAuthService
@@ -297,7 +297,13 @@ public sealed class AuthService : IAuthService
         {
             AuthRules.EnsureCanSignIn(existingAccount);
 
-            return new GoogleRegistrationResult(CreateSession(existingAccount), Created: false);
+            var session = CreateSession(existingAccount);
+
+            return new GoogleRegistrationResult(
+                Created: false,
+                EmailVerificationRequired: false,
+                User: session.User,
+                Session: session);
         }
 
         var fullName = request.FullName.Trim();
@@ -311,12 +317,23 @@ public sealed class AuthService : IAuthService
             phone: null,
             request.Role,
             specialization,
-            AccountStatus.Active,
-            _clock.GetUtcNow());
+            AccountStatus.Inactive,
+            emailVerifiedAtUtc: null);
 
         await _dbContext.SaveChangesAsync(cancellationToken);
 
-        return new GoogleRegistrationResult(CreateSession(account), Created: true);
+        await _authTokenService.IssueEmailVerificationAsync(
+            account.Id,
+            account.UserType,
+            account.FullName,
+            account.Email,
+            cancellationToken);
+
+        return new GoogleRegistrationResult(
+            Created: true,
+            EmailVerificationRequired: true,
+            User: ToUserResponse(account),
+            Session: null);
     }
 
     private async Task<GoogleTokenIdentity> ValidateGoogleIdentityAsync(
