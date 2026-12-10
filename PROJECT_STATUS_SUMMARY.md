@@ -1,4 +1,4 @@
-# Medilog (شفاء) — Project Status Summary
+# Medilog — Project Status Summary
 
 > **Audit date:** 2026-11-18  
 > **Audit basis:** repository working tree on `main`, `STATE.md` (last updated 2026-11-18), implementation/configuration inspection, execution reports, and the quality checks recorded below.  
