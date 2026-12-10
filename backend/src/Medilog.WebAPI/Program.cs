@@ -169,6 +169,14 @@ if (app.Environment.IsDevelopment())
     app.MapOpenApi();
     app.MapGet("/", () => Results.Redirect("/swagger"));
 }
+else
+{
+    app.MapGet("/", () => Results.Ok(new
+    {
+        name = "Medilog API",
+        status = "running",
+    }));
+}
 
 app.UseHttpsRedirection();
 

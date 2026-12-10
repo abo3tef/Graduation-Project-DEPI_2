@@ -75,7 +75,12 @@ public static class ApiProblem
     {
         StatusCodes.Status401Unauthorized => Create(httpContext, status, "Unauthorized.", ErrorCodes.Unauthorized),
         StatusCodes.Status403Forbidden => Create(httpContext, status, "Forbidden.", ErrorCodes.Forbidden),
-        StatusCodes.Status404NotFound => Create(httpContext, status, "Resource not found.", ErrorCodes.NotFound),
+        StatusCodes.Status404NotFound => Create(
+            httpContext,
+            status,
+            "Not found.",
+            ErrorCodes.NotFound,
+            "No API endpoint or resource matches the requested URL."),
         StatusCodes.Status405MethodNotAllowed => Create(httpContext, status, "Method not allowed.", ErrorCodes.MethodNotAllowed),
         StatusCodes.Status415UnsupportedMediaType => Create(httpContext, status, "Unsupported media type.", ErrorCodes.UnsupportedMediaType),
         >= 500 => Create(

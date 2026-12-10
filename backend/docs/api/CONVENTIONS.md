@@ -166,7 +166,7 @@ envelope with `code = request.invalid` and camelCase `errors` (JSON-path prefixe
 |---|---|---|
 | `401` | `auth.unauthorized` | `Unauthorized.` |
 | `403` | `access.forbidden` (or a specific domain code) | `Forbidden.` |
-| `404` | `resource.not_found` (or a specific domain code) | `Resource not found.` |
+| `404` | `resource.not_found` (or a specific domain code) | `Not found.` |
 | `405` | `request.method_not_allowed` | `Method not allowed.` |
 | `409` | `resource.conflict` (or a specific domain code) | `The request conflicts with the current state.` |
 | `415` | `request.unsupported_media_type` | `Unsupported media type.` |
@@ -202,6 +202,10 @@ declared in `DomainErrorCodes`, application codes in `ErrorCodes`.
 
 Feature/domain codes are documented in each feature's contract (for example
 `appointment.overlap`, `doctor.unavailable`, `identity.invalid`).
+
+Unmatched routes and other framework-generated `404` responses use the generic detail
+`No API endpoint or resource matches the requested URL.` Domain-specific `404` responses keep their
+own details and codes.
 
 ## 7. Out of scope
 

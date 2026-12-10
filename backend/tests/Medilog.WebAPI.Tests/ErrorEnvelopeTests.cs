@@ -99,11 +99,30 @@ public sealed class ErrorEnvelopeTests
 
         var response = await client.GetAsync("/api/does-not-exist");
 
-        await AssertEnvelopeAsync(
+        var problem = await AssertEnvelopeAsync(
             response,
             HttpStatusCode.NotFound,
             ErrorCodes.NotFound,
             "/api/does-not-exist");
+
+        Assert.Equal("Not found.", problem.GetProperty("title").GetString());
+        Assert.Equal(
+            "No API endpoint or resource matches the requested URL.",
+            problem.GetProperty("detail").GetString());
+    }
+
+    [Fact]
+    public async Task Root_returns_api_information_outside_development()
+    {
+        using var factory = new WebApiFactory();
+        using var client = factory.CreateClient();
+
+        var response = await client.GetAsync("/");
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var json = await response.ReadJsonAsync();
+        Assert.Equal("Medilog API", json.GetProperty("name").GetString());
+        Assert.Equal("running", json.GetProperty("status").GetString());
     }
 
     [Fact]
