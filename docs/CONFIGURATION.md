@@ -61,5 +61,8 @@ amount. A successful return URL is informational only—the signed webhook updat
 - Use only Stripe Test Mode credentials (`sk_test_` and its `whsec_` signing secret); the
   backend rejects Live Mode secret keys and ignores Live Mode webhook events.
 - Enable SMTP only with `Email__Host`, `Email__UserName`, and `Email__Password` configured.
+- Set `Cors__AllowedOrigins__0` to the exact deployed frontend origin (scheme and hostname, no
+  path) so browser requests from Vercel are allowed. Use `Cors__AllowedOrigins__1` for another
+  required origin.
 - Keep `Seed__Enabled` restricted to development and set a non-empty `Seed__Password`.
 - Rotate any credential that was previously exposed or entered into an untrusted location.

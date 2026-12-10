@@ -6,7 +6,8 @@ pagination, error, and JSON rules are in [`CONVENTIONS.md`](CONVENTIONS.md).
 
 | Area | Routes | Roles | Contract |
 |---|---|---|---|
-| Authentication | `POST /api/auth/login`, `/register`, `/verify-email`, `/resend-verification`, `/forgot-password`, `/reset-password`, `/google` | Anonymous | [`AUTH_API.md`](AUTH_API.md) |
+| Authentication | `POST /api/auth/login`, `/register`, `/verify-email`, `/resend-verification`, `/forgot-password`, `/reset-password`, `/google`, `/google/register` | Anonymous | [`AUTH_API.md`](AUTH_API.md) |
+| Testimonials | `GET /api/testimonials` | Anonymous | Returns up to six approved testimonials |
 | Appointments | `POST, GET /api/appointments`; `GET /{id}`; `PUT /{id}/schedule`, `/status`; `POST /{id}/cancel`; `GET /lookups/doctors`, `/lookups/patients` | Doctor, Secretary | [`appointments.md`](appointments.md) |
 | Patients | `POST, GET /api/patients`; `GET /lookup`, `/{id}`; `PUT, DELETE /{id}` | Doctor, Secretary | [`PATIENTS_API.md`](PATIENTS_API.md) |
 | Payments | `POST, GET /api/payments`; `GET /{id}`, `/payable-appointments`; `PUT /{id}`, `/{id}/status`; `POST /{id}/stripe-checkout` | Doctor, Secretary | [`PAYMENTS_API.md`](PAYMENTS_API.md) |
@@ -20,3 +21,4 @@ pagination, error, and JSON rules are in [`CONVENTIONS.md`](CONVENTIONS.md).
 Swagger UI is available in Development at `/swagger`, with its document at `/swagger/v1/swagger.json`.
 The built-in OpenAPI JSON remains at `/openapi/v1.json`. This catalog is an index, not a
 replacement for feature contracts; request and response fields belong in the linked documents.
+In Production, `GET /` returns basic API information; Swagger remains disabled.
